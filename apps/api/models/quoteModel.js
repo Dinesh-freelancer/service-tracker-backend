@@ -1,4 +1,5 @@
 const db = require('../db');
+const { updateServiceRequestWithHistory } = require('../utils/dbTriggers');
 
 const generateQuoteNumber = (jobNumber) => {
   return `QT-${jobNumber}`;
@@ -102,10 +103,7 @@ const createQuote = async (quoteData) => {
 
     // Update servicerequest EstimatedAmount & Status if active/sent
     if (['Sent', 'Approved', 'Draft'].includes(Status)) {
-      await connection.query(
-        'UPDATE servicerequest SET EstimatedAmount = ?, Status = "Awaiting Approval" WHERE JobNumber = ?',
-        [GrandTotal, JobNumber]
-      );
+      await updateServiceRequestWithHistory(connection, JobNumber, { EstimatedAmount: GrandTotal, Status: 'Awaiting Approval' });
     }
 
     await connection.commit();
@@ -129,20 +127,11 @@ const updateQuoteStatus = async (quoteId, status) => {
     if (quotes.length > 0) {
       const quote = quotes[0];
       if (status === 'Approved') {
-        await connection.query(
-          'UPDATE servicerequest SET Status = "Approved", EstimatedAmount = ? WHERE JobNumber = ?',
-          [quote.GrandTotal, quote.JobNumber]
-        );
+        await updateServiceRequestWithHistory(connection, quote.JobNumber, { Status: 'Approved', EstimatedAmount: quote.GrandTotal });
       } else if (status === 'Rejected') {
-        await connection.query(
-          'UPDATE servicerequest SET Status = "On Hold", HoldReason = "Estimate Rejected", ResolutionType = "Estimate Rejected" WHERE JobNumber = ?',
-          [quote.JobNumber]
-        );
+        await updateServiceRequestWithHistory(connection, quote.JobNumber, { Status: 'On Hold', HoldReason: 'Estimate Rejected', ResolutionType: 'Estimate Rejected' });
       } else if (status === 'Sent') {
-        await connection.query(
-          'UPDATE servicerequest SET Status = "Awaiting Approval", EstimatedAmount = ? WHERE JobNumber = ?',
-          [quote.GrandTotal, quote.JobNumber]
-        );
+        await updateServiceRequestWithHistory(connection, quote.JobNumber, { Status: 'Awaiting Approval', EstimatedAmount: quote.GrandTotal });
       }
     }
 

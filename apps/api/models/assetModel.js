@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { generateInternalTag } = require('../utils/dbTriggers');
 
 // Get all assets for a customer
 async function getAssetsByCustomerId(customerId) {
@@ -36,6 +37,10 @@ async function getAssetById(assetId) {
 async function createAsset(assetData, connection = null) {
     const db = connection || pool;
     // assetData now potentially includes 'Phase' ('1-PHASE', '3-PHASE')
+    // Replaces trg_before_asset_insert (triggers unsupported in TiDB)
+    if (!assetData.InternalTag) {
+        assetData = { ...assetData, InternalTag: generateInternalTag() };
+    }
     const fields = Object.keys(assetData);
     const values = Object.values(assetData);
     const placeholders = fields.map(() => '?').join(', ');
