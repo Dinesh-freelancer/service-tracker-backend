@@ -38,7 +38,7 @@ const getAllIncidentLogs = async (filters = {}) => {
     params.push(term, term, term);
   }
 
-  query += ' GROUP BY l.LogId ORDER BY l.LogDate DESC, l.CreatedAt DESC';
+  query += ' GROUP BY l.LogId, u.Username ORDER BY l.LogDate DESC, l.CreatedAt DESC';
 
   const [rows] = await db.query(query, params);
   return rows.map((r) => ({
@@ -59,7 +59,7 @@ const getIncidentLogById = async (logId) => {
     LEFT JOIN incident_log_workers ilw ON l.LogId = ilw.LogId
     LEFT JOIN worker w ON ilw.WorkerId = w.WorkerId
     WHERE l.LogId = ?
-    GROUP BY l.LogId`,
+    GROUP BY l.LogId, u.Username`,
     [logId]
   );
 
