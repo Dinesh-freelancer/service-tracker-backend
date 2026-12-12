@@ -28,7 +28,7 @@ async function getAllPurchases(filters, hideSensitive = true) {
         query += ' WHERE ' + whereClauses.join(' AND ');
     }
 
-    query += ' GROUP BY p.PurchaseId ORDER BY p.PurchaseDate DESC';
+    query += ' GROUP BY p.PurchaseId, s.SupplierName, u.Username ORDER BY p.PurchaseDate DESC';
 
     const [rows] = await pool.query(query, params);
 
