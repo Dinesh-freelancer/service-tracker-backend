@@ -34,9 +34,11 @@ const SHEETS = {
         required: ['Make', 'Model', 'VariantCode', 'Label'],
         help: {
             Label: 'Name of this winding option, e.g. Standard / Alt 1. (Variant + Label identifies the row)', IsStandard: 'Yes for the standard winding (only one per variant)',
-            phase: '1-PHASE or 3-PHASE', connection_type: 'STAR, DELTA or NONE', slot_turns_run: 'Comma separated numbers, e.g. 40,40,30',
-            slot_turns_start: 'Comma separated numbers', slot_turns_3phase: 'Comma separated numbers',
-            hp: 'Number', kw: 'Number', slots: 'Number', swg_run: 'Number', swg_start: 'Number', swg_3phase: 'Number',
+            phase: 'Optional (defaults from variant): 1-PHASE or 3-PHASE', connection_type: 'STAR, DELTA or NONE',
+            slot_turns_run: 'Pitch:Turns pairs, e.g. 1-8:40, 1-10:40',
+            slot_turns_start: 'Pitch:Turns pairs, e.g. 1-8:30, 1-10:35',
+            slot_turns_3phase: 'Pitch:Turns pairs, e.g. 1-8:45, 1-10:45',
+            hp: 'Optional (defaults from variant)', kw: 'Optional (defaults from variant)', slots: 'Number', swg_run: 'Number', swg_start: 'Number', swg_3phase: 'Number',
             wire_id_run: 'Number', wire_od_run: 'Number', wire_id_start: 'Number', wire_od_start: 'Number', wire_id_3phase: 'Number', wire_od_3phase: 'Number',
             turns_run: 'Number', turns_start: 'Number', turns_3phase: 'Number', weight: 'Number', weight_run: 'Number', weight_start: 'Number', notes: 'Free text'
         },
@@ -232,9 +234,25 @@ async function runImport(conn, data, opts) {
             if (raw.notes) fields.notes = raw.notes;
             for (const f of ['slot_turns_run', 'slot_turns_start', 'slot_turns_3phase']) {
                 if (raw[f]) {
-                    const arr = raw[f].split(/[,\s]+/).filter(Boolean).map(Number);
-                    if (arr.some(Number.isNaN)) throw new Error(`${f} must be comma separated numbers`);
-                    fields[f] = JSON.stringify(arr);
+                    const str = raw[f].trim();
+                    if (str.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(str);
+                            if (!Array.isArray(parsed)) throw new Error();
+                            fields[f] = JSON.stringify(parsed);
+                        } catch (_) { throw new Error(`${f} has invalid JSON`); }
+                    } else if (str.includes(':')) {
+                        const pairs = str.split(',').map(s => s.trim()).filter(Boolean).map(p => {
+                            const [pitch, turns] = p.split(':').map(x => x.trim());
+                            if (!pitch || !turns) throw new Error(`${f} must use Pitch:Turns format (e.g. 1-8:40, 1-10:40)`);
+                            return { pitch, turns };
+                        });
+                        fields[f] = JSON.stringify(pairs);
+                    } else {
+                        const arr = str.split(/[,\s]+/).filter(Boolean).map(Number);
+                        if (arr.some(Number.isNaN)) throw new Error(`${f} must use Pitch:Turns format (e.g. 1-8:40, 1-10:40)`);
+                        fields[f] = JSON.stringify(arr.map((t, idx) => ({ pitch: String(idx + 1), turns: String(t) })));
+                    }
                 }
             }
             const isStd = raw.IsStandard !== '' ? toBool(raw.IsStandard, false) : undefined;

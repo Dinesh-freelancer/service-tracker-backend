@@ -196,6 +196,9 @@ const createWinding = wrap(async (req, res) => {
     if (variant.Kind === 'PUMP') throw httpError(400, 'Windings can only be added to motor or combined pumpset variants');
     const data = pick(req.body, WINDING_FIELDS);
     if (!data.Label) data.Label = 'Standard';
+    if (data.hp === undefined || data.hp === null) data.hp = variant.Hp;
+    if (data.kw === undefined || data.kw === null) data.kw = variant.Kw;
+    if (data.phase === undefined || data.phase === null) data.phase = variant.Phase;
     data.VariantId = variant.VariantId;
     const [[existing]] = await pool.query('SELECT COUNT(*) c FROM catalog_windings WHERE VariantId = ?', [variant.VariantId]);
     if (existing.c === 0) data.IsStandard = 1; // first winding is standard by default
@@ -207,8 +210,14 @@ const createWinding = wrap(async (req, res) => {
 const updateWinding = wrap(async (req, res) => {
     const [[w]] = await pool.query('SELECT VariantId FROM catalog_windings WHERE WindingId = ?', [req.params.id]);
     if (!w) throw httpError(404, 'Winding not found');
+    const variant = await getVariantWithModel(pool, w.VariantId);
     const data = pick(req.body, WINDING_FIELDS);
     if (data.Label !== undefined && !data.Label) throw httpError(400, 'Label is required');
+    if (variant) {
+        if (data.hp === undefined) data.hp = variant.Hp;
+        if (data.kw === undefined) data.kw = variant.Kw;
+        if (data.phase === undefined) data.phase = variant.Phase;
+    }
     await updateRow(pool, 'catalog_windings', 'WindingId', req.params.id, data);
     if (data.IsStandard) await clearOtherStandard(pool, w.VariantId, req.params.id);
     res.json({ message: 'Updated' });
