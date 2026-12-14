@@ -28,6 +28,11 @@ import Attendance from './pages/admin/Attendance';
 import SalesItems from './pages/admin/SalesItems';
 import Enquiries from './pages/admin/Enquiries';
 import SparesSearch from './pages/admin/SparesSearch';
+import CatalogList from './pages/catalog/CatalogList';
+import ModelDetail from './pages/catalog/ModelDetail';
+import VariantDetail from './pages/catalog/VariantDetail';
+import PartRoles from './pages/catalog/PartRoles';
+import CatalogImport from './pages/catalog/CatalogImport';
 import Buy from './pages/public/Buy';
 import BuyDetails from './pages/public/BuyDetails';
 import './App.css';
@@ -68,6 +73,12 @@ function App() {
           <Route path="workers" element={<Workers />} />
           <Route path="attendance" element={<Attendance />} />
           <Route path="spares" element={<SparesSearch />} />
+
+          <Route path="catalog" element={<CatalogList />} />
+          <Route path="catalog/models/:id" element={<ModelDetail />} />
+          <Route path="catalog/variants/:id" element={<VariantDetail />} />
+          <Route path="catalog/roles" element={<PartRoles />} />
+          <Route path="catalog/import" element={<CatalogImport />} />
 
           <Route path="customers" element={<Customers />} />
           <Route path="enquiries" element={<Enquiries />} />

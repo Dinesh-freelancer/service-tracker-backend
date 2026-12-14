@@ -141,6 +141,9 @@ app.use('/api/suppliers', supplierRoutes);
 const purchaseRoutes = require('./routes/purchases');
 app.use('/api/purchases', purchaseRoutes);
 
+const catalogRoutes = require('./routes/catalog');
+app.use('/api/catalog', catalogRoutes);
+
 const windingRoutes = require('./routes/windingDetails');
 app.use('/api/winding-details', windingRoutes);
 

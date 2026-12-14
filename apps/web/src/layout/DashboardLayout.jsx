@@ -22,7 +22,8 @@ import {
   Image as ImageIcon,
   MessageSquare,
   PackageSearch,
-  CheckSquare
+  CheckSquare,
+  BookOpen
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ThemeToggle from '../components/ThemeToggle';
@@ -77,6 +78,7 @@ const DashboardLayout = () => {
       { name: 'Attendance', icon: CalendarIcon, path: '/dashboard/attendance' },
       { name: 'Spares Search', icon: PackageSearch, path: '/dashboard/spares' },
       { name: 'Inventory', icon: ShoppingBag, path: '/dashboard/inventory' },
+      { name: 'Catalog', icon: BookOpen, path: '/dashboard/catalog' },
       { name: 'Purchases', icon: ShoppingCart, path: '/dashboard/purchases' },
       { name: 'Reports', icon: FileText, path: '/dashboard/reports' },
       { name: 'Settings', icon: Settings, path: '/dashboard/settings' },
@@ -85,6 +87,7 @@ const DashboardLayout = () => {
     const workerItems = [
       { name: 'My Jobs', icon: Briefcase, path: '/dashboard/jobs' },
       { name: 'Work Logs', icon: Hammer, path: '/dashboard/work-logs' },
+      { name: 'Catalog', icon: BookOpen, path: '/dashboard/catalog' },
     ];
 
     const customerItems = [

@@ -25,6 +25,7 @@ import toast from 'react-hot-toast';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import PartFits from '../../components/catalog/PartFits';
 
 const inventorySchema = z.object({
   PartName: z.string().min(2, 'Part Name is required'),
@@ -1158,9 +1159,22 @@ const Inventory = () => {
             >
               <History size={14} /> History
             </button>
+            <button
+              type="button"
+              onClick={() => setStockModalTab('fits')}
+              className={`px-3 py-2 border-b-2 transition-colors flex items-center gap-1.5 ${
+                stockModalTab === 'fits'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400'
+              }`}
+            >
+              Fits models
+            </button>
           </div>
 
-          {stockModalTab !== 'history' && (
+          {stockModalTab === 'fits' && stockModalItem && <PartFits partId={stockModalItem.PartId} />}
+
+          {stockModalTab !== 'history' && stockModalTab !== 'fits' && (
             loadingPartStock ? (
               <div className="p-6 text-center"><Loader2 className="animate-spin mx-auto" /></div>
             ) : partStockRows.length === 0 ? (
