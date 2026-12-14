@@ -3,7 +3,7 @@ const pool = require('../db');
 const { httpError, wrap, insertRow, updateRow, WINDING_FIELDS, KINDS, DOC_TYPES } = require('./catalogController');
 
 // ---------- sheet definitions (also drive the template + in-UI guide) ----------
-const WINDING_COLS = ['hp', 'kw', 'phase', 'slots', 'connection_type', 'swg_run', 'swg_start', 'swg_3phase',
+const WINDING_COLS = ['hp', 'kw', 'phase', 'slots', 'core_length', 'core_dia', 'connection_type', 'swg_run', 'swg_start', 'swg_3phase',
     'wire_id_run', 'wire_od_run', 'wire_id_start', 'wire_od_start', 'wire_id_3phase', 'wire_od_3phase',
     'turns_run', 'turns_start', 'turns_3phase', 'slot_turns_run', 'slot_turns_start', 'slot_turns_3phase',
     'wires_run', 'wires_start', 'wires_3phase',
@@ -42,7 +42,7 @@ const SHEETS = {
             wires_run: 'Multi-wire SWG:Turns[:ID:OD], e.g. 21.5:40, 22:35',
             wires_start: 'Multi-wire SWG:Turns[:ID:OD], e.g. 24:30, 25:30',
             wires_3phase: 'Multi-wire SWG:Turns[:ID:OD], e.g. 21.5:40, 22:40, 22:40',
-            hp: 'Optional (defaults from variant)', kw: 'Optional (defaults from variant)', slots: 'Number', swg_run: 'Number (decimals ok, e.g. 21.5)', swg_start: 'Number (decimals ok)', swg_3phase: 'Number (decimals ok)',
+            hp: 'Optional (defaults from variant)', kw: 'Optional (defaults from variant)', slots: 'Number', core_length: 'Core length in mm', core_dia: 'Core diameter in mm', swg_run: 'Number (decimals ok, e.g. 21.5)', swg_start: 'Number (decimals ok)', swg_3phase: 'Number (decimals ok)',
             wire_id_run: 'Number', wire_od_run: 'Number', wire_id_start: 'Number', wire_od_start: 'Number', wire_id_3phase: 'Number', wire_od_3phase: 'Number',
             turns_run: 'Number', turns_start: 'Number', turns_3phase: 'Number', weight: 'Number', weight_run: 'Number', weight_start: 'Number', notes: 'Free text'
         },
@@ -72,7 +72,7 @@ const SHEETS = {
     }
 };
 
-const NUMERIC = new Set(['Hp', 'Kw', 'Rpm', 'Stages', 'ListPrice', 'QtyPerUnit', 'hp', 'kw', 'slots', 'swg_run', 'swg_start', 'swg_3phase',
+const NUMERIC = new Set(['Hp', 'Kw', 'Rpm', 'Stages', 'ListPrice', 'QtyPerUnit', 'hp', 'kw', 'slots', 'core_length', 'core_dia', 'swg_run', 'swg_start', 'swg_3phase',
     'wire_id_run', 'wire_od_run', 'wire_id_start', 'wire_od_start', 'wire_id_3phase', 'wire_od_3phase', 'turns_run', 'turns_start',
     'turns_3phase', 'weight', 'weight_run', 'weight_start']);
 

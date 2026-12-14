@@ -23,6 +23,8 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
         phase: phase || '3-PHASE',
         connection_type: 'NONE',
         slots: '',
+        core_length: '',
+        core_dia: '',
         wires_run: [emptyWire()],
         wires_start: [emptyWire()],
         wires_3phase: [emptyWire()],
@@ -42,6 +44,8 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
         hp: data.hp ?? '',
         kw: data.kw ?? '',
         slots: data.slots ?? '',
+        core_length: data.core_length ?? '',
+        core_dia: data.core_dia ?? '',
         weight: data.weight ?? '',
         weight_run: data.weight_run ?? '',
         weight_start: data.weight_start ?? '',
@@ -114,6 +118,8 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
                 phase: formData.phase,
                 connection_type: formData.connection_type,
                 slots: formData.slots,
+                core_length: formData.core_length,
+                core_dia: formData.core_dia,
                 notes: formData.notes,
                 wires_run: cleanedRun,
                 wires_start: cleanedStart,
@@ -183,7 +189,7 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
 
             <form onSubmit={handleSave} className="space-y-6">
                 {/* General Specs */}
-                <div className="bg-slate-50 dark:bg-slate-700/30 p-4 rounded-xl grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="bg-slate-50 dark:bg-slate-700/30 p-4 rounded-xl grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                     <div>
                         <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">HP</label>
                         <input type="number" step="0.01" name="hp" value={formData.hp} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
@@ -207,6 +213,14 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
                             <option value="24" />
                             <option value="36" />
                         </datalist>
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Core Length (mm)</label>
+                        <input type="number" step="0.01" name="core_length" value={formData.core_length} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Core Dia (mm)</label>
+                        <input type="number" step="0.01" name="core_dia" value={formData.core_dia} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
                     </div>
                     <div>
                         <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Connection Type</label>

@@ -24,7 +24,7 @@ import {
 } from '../../components/jobs/WindingBuilders';
 
 const emptyWinding = {
-    Label: 'Standard', IsStandard: false, slots: '', connection_type: 'NONE',
+    Label: 'Standard', IsStandard: false, slots: '', core_length: '', core_dia: '', connection_type: 'NONE',
     wires_run: [emptyWire()],
     wires_start: [emptyWire()],
     wires_3phase: [emptyWire()],
@@ -73,6 +73,8 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
             Label: f.Label,
             IsStandard: f.IsStandard,
             slots: f.slots,
+            core_length: f.core_length,
+            core_dia: f.core_dia,
             connection_type: f.connection_type,
             notes: f.notes,
             hp: variant?.Hp ?? null,
@@ -120,7 +122,7 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
                     )}
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                     <Input label="Label *" required value={f.Label || ''} onChange={e => set('Label', e.target.value)} />
                     <div>
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Total Slots</label>
@@ -137,6 +139,8 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
                             <option value="36" />
                         </datalist>
                     </div>
+                    <Input label="Core Length (mm)" type="number" step="0.01" value={f.core_length ?? ''} onChange={e => set('core_length', e.target.value)} />
+                    <Input label="Core Dia (mm)" type="number" step="0.01" value={f.core_dia ?? ''} onChange={e => set('core_dia', e.target.value)} />
                     <div>
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Connection</label>
                         <select className={selectCls} value={f.connection_type || 'NONE'} onChange={e => set('connection_type', e.target.value)}>
@@ -237,7 +241,7 @@ const WindingCard = ({ w, variant, admin, onEdit, onDelete }) => {
                 {admin && <div className="flex gap-3"><button onClick={() => onEdit(w)}><Pencil size={14} /></button><button className="text-red-500" onClick={() => onDelete(w)}><Trash2 size={14} /></button></div>}
             </div>
             <p className="text-xs text-slate-500 mt-1">
-                {[hp && `${Number(hp)} HP`, kw && `${Number(kw)} kW`, phase, w.slots && `${w.slots} slots`, w.connection_type && w.connection_type !== 'NONE' && w.connection_type].filter(Boolean).join(' · ')}
+                {[hp && `${Number(hp)} HP`, kw && `${Number(kw)} kW`, phase, w.slots && `${w.slots} slots`, w.core_length && `Core L: ${Number(w.core_length)} mm`, w.core_dia && `Core Dia: ${Number(w.core_dia)} mm`, w.connection_type && w.connection_type !== 'NONE' && w.connection_type].filter(Boolean).join(' · ')}
             </p>
             {activeSections.length > 0 && (
                 <table className="w-full text-sm mt-2">

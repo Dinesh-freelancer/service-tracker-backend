@@ -4,7 +4,7 @@ const pool = require('../db');
 const MODEL_FIELDS = ['Make', 'Model', 'Kind', 'Description', 'IsSellable', 'IsActive'];
 const VARIANT_FIELDS = ['VariantCode', 'Hp', 'Kw', 'Phase', 'Voltage', 'Rpm', 'HeadM', 'FlowLpm', 'Stages',
     'OutletSize', 'ImpellerType', 'InventoryPartId', 'ListPrice', 'Notes', 'IsActive'];
-const WINDING_FIELDS = ['Label', 'IsStandard', 'hp', 'kw', 'phase', 'slots', 'connection_type', 'swg_run', 'swg_start',
+const WINDING_FIELDS = ['Label', 'IsStandard', 'hp', 'kw', 'phase', 'slots', 'core_length', 'core_dia', 'connection_type', 'swg_run', 'swg_start',
     'swg_3phase', 'wire_id_run', 'wire_od_run', 'wire_id_start', 'wire_od_start', 'wire_id_3phase', 'wire_od_3phase',
     'turns_run', 'turns_start', 'turns_3phase', 'slot_turns_run', 'slot_turns_start', 'slot_turns_3phase',
     'wires_run', 'wires_start', 'wires_3phase',

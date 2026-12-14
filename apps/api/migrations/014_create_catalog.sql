@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS `catalog_windings` (
   `kw` decimal(5,2) DEFAULT NULL,
   `phase` enum('1-PHASE','3-PHASE') DEFAULT NULL,
   `slots` int DEFAULT NULL,
+  `core_length` decimal(6,2) DEFAULT NULL,
+  `core_dia` decimal(6,2) DEFAULT NULL,
   `connection_type` enum('STAR','DELTA','NONE') DEFAULT 'NONE',
   `swg_run` decimal(5,2) DEFAULT NULL,
   `swg_start` decimal(5,2) DEFAULT NULL,
