@@ -6,6 +6,7 @@ const { httpError, wrap, insertRow, updateRow, WINDING_FIELDS, KINDS, DOC_TYPES 
 const WINDING_COLS = ['hp', 'kw', 'phase', 'slots', 'connection_type', 'swg_run', 'swg_start', 'swg_3phase',
     'wire_id_run', 'wire_od_run', 'wire_id_start', 'wire_od_start', 'wire_id_3phase', 'wire_od_3phase',
     'turns_run', 'turns_start', 'turns_3phase', 'slot_turns_run', 'slot_turns_start', 'slot_turns_3phase',
+    'wires_run', 'wires_start', 'wires_3phase',
     'weight', 'weight_run', 'weight_start', 'notes'];
 
 const SHEETS = {
@@ -38,7 +39,10 @@ const SHEETS = {
             slot_turns_run: 'Pitch:Turns pairs, e.g. 1-8:40, 1-10:40',
             slot_turns_start: 'Pitch:Turns pairs, e.g. 1-8:30, 1-10:35',
             slot_turns_3phase: 'Pitch:Turns pairs, e.g. 1-8:45, 1-10:45',
-            hp: 'Optional (defaults from variant)', kw: 'Optional (defaults from variant)', slots: 'Number', swg_run: 'Number', swg_start: 'Number', swg_3phase: 'Number',
+            wires_run: 'Multi-wire SWG:Turns[:ID:OD], e.g. 21.5:40, 22:35',
+            wires_start: 'Multi-wire SWG:Turns[:ID:OD], e.g. 24:30, 25:30',
+            wires_3phase: 'Multi-wire SWG:Turns[:ID:OD], e.g. 21.5:40, 22:40, 22:40',
+            hp: 'Optional (defaults from variant)', kw: 'Optional (defaults from variant)', slots: 'Number', swg_run: 'Number (decimals ok, e.g. 21.5)', swg_start: 'Number (decimals ok)', swg_3phase: 'Number (decimals ok)',
             wire_id_run: 'Number', wire_od_run: 'Number', wire_id_start: 'Number', wire_od_start: 'Number', wire_id_3phase: 'Number', wire_od_3phase: 'Number',
             turns_run: 'Number', turns_start: 'Number', turns_3phase: 'Number', weight: 'Number', weight_run: 'Number', weight_start: 'Number', notes: 'Free text'
         },
@@ -224,7 +228,7 @@ async function runImport(conn, data, opts) {
             const v = await findVariant(raw.Make, raw.Model, raw.VariantCode);
             if (!v) throw new Error(`Variant "${raw.Make} ${raw.Model} / ${raw.VariantCode}" not found`);
             if (v.Kind === 'PUMP') throw new Error('Windings cannot be added to a PUMP variant');
-            const fields = typed(raw, WINDING_COLS.filter(c => !c.startsWith('slot_turns') && c !== 'phase' && c !== 'connection_type' && c !== 'notes'));
+            const fields = typed(raw, WINDING_COLS.filter(c => !c.startsWith('slot_turns') && !c.startsWith('wires_') && c !== 'phase' && c !== 'connection_type' && c !== 'notes'));
             if (raw.phase) fields.phase = normPhase(raw.phase);
             if (raw.connection_type) {
                 const ct = raw.connection_type.toUpperCase();
@@ -252,6 +256,25 @@ async function runImport(conn, data, opts) {
                         const arr = str.split(/[,\s]+/).filter(Boolean).map(Number);
                         if (arr.some(Number.isNaN)) throw new Error(`${f} must use Pitch:Turns format (e.g. 1-8:40, 1-10:40)`);
                         fields[f] = JSON.stringify(arr.map((t, idx) => ({ pitch: String(idx + 1), turns: String(t) })));
+                    }
+                }
+            }
+            for (const f of ['wires_run', 'wires_start', 'wires_3phase']) {
+                if (raw[f]) {
+                    const str = raw[f].trim();
+                    if (str.startsWith('[')) {
+                        try {
+                            const parsed = JSON.parse(str);
+                            if (!Array.isArray(parsed)) throw new Error();
+                            fields[f] = JSON.stringify(parsed);
+                        } catch (_) { throw new Error(`${f} has invalid JSON`); }
+                    } else {
+                        const list = str.split(',').map(s => s.trim()).filter(Boolean).map(item => {
+                            const [swg, turns, wire_id, wire_od] = item.split(':').map(x => (x || '').trim());
+                            if (!swg) throw new Error(`${f} must use SWG:Turns format (e.g. 21.5:40, 22:35)`);
+                            return { swg, turns: turns || '', wire_id: wire_id || '', wire_od: wire_od || '' };
+                        });
+                        fields[f] = JSON.stringify(list);
                     }
                 }
             }

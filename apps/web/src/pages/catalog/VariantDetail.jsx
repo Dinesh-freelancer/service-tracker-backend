@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Loader2, Pencil, Trash2, Star, Plus } from 'lucide-react';
+import { Loader2, Pencil, Trash2, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
@@ -9,113 +9,29 @@ import { catalogApi, isCatalogAdmin } from '../../utils/catalogApi';
 import { Card, AddBtn, PartsSection, DocumentsSection, BackLink, errToast, selectCls } from './shared';
 import { KindBadge } from './CatalogList';
 import VariantForm from './VariantForm';
-
-const normalizeSlotTurns = (data) => {
-    if (!Array.isArray(data) || data.length === 0) return [{ pitch: '', turns: '' }];
-    return data.map((item, idx) => (
-        item && typeof item === 'object'
-            ? { pitch: item.pitch ?? '', turns: item.turns ?? '' }
-            : { pitch: String(idx + 1), turns: String(item ?? '') }
-    ));
-};
-
-const formatSlotTurns = (data) => {
-    if (!Array.isArray(data) || data.length === 0) return '-';
-    return data.map(item => (
-        item && typeof item === 'object'
-            ? `${item.pitch}: ${item.turns}`
-            : String(item)
-    )).join(', ');
-};
-
-const SlotTurnsBuilder = ({ title, rows, onChange }) => {
-    const safeRows = rows && rows.length ? rows : [{ pitch: '', turns: '' }];
-    const handleRowChange = (index, field, value) => {
-        onChange(safeRows.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
-    };
-    const addRow = () => onChange([...safeRows, { pitch: '', turns: '' }]);
-    const removeRow = (index) => {
-        const next = safeRows.filter((_, i) => i !== index);
-        onChange(next.length ? next : [{ pitch: '', turns: '' }]);
-    };
-
-    return (
-        <div className="space-y-2 mt-3">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">{title}</label>
-            <div className="border border-slate-200 dark:border-slate-600 rounded-lg overflow-hidden bg-white dark:bg-slate-800">
-                <table className="w-full text-xs">
-                    <thead className="bg-slate-50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-300">
-                        <tr>
-                            <th className="text-left px-2 py-1.5 font-medium">Pitch (e.g. 1-8)</th>
-                            <th className="text-left px-2 py-1.5 font-medium">Turns</th>
-                            <th className="w-8"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {safeRows.map((row, index) => (
-                            <tr key={index} className="border-t border-slate-100 dark:border-slate-700">
-                                <td className="p-1.5">
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. 1-8"
-                                        value={row.pitch}
-                                        onChange={(e) => handleRowChange(index, 'pitch', e.target.value)}
-                                        className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </td>
-                                <td className="p-1.5">
-                                    <input
-                                        type="number"
-                                        placeholder="Turns"
-                                        value={row.turns}
-                                        onChange={(e) => handleRowChange(index, 'turns', e.target.value)}
-                                        className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </td>
-                                <td className="p-1 text-center">
-                                    <button
-                                        type="button"
-                                        onClick={() => removeRow(index)}
-                                        className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"
-                                    >
-                                        <Trash2 size={14} />
-                                    </button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-            <button
-                type="button"
-                onClick={addRow}
-                className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1"
-            >
-                <Plus size={14} /> Add Row
-            </button>
-        </div>
-    );
-};
+import {
+    WiresBuilder,
+    SlotTurnsBuilder,
+    emptyWire,
+    emptySlotTurn,
+    normalizeWires,
+    cleanWires,
+    syncLegacyFromWires,
+    getDisplayWires,
+    normalizeSlotTurns,
+    cleanSlotTurns,
+    formatSlotTurns
+} from '../../components/jobs/WindingBuilders';
 
 const emptyWinding = {
     Label: 'Standard', IsStandard: false, slots: '', connection_type: 'NONE',
-    swg_run: '', swg_start: '', swg_3phase: '',
-    wire_id_run: '', wire_od_run: '',
-    wire_id_start: '', wire_od_start: '',
-    wire_id_3phase: '', wire_od_3phase: '',
-    turns_run: '', turns_start: '', turns_3phase: '',
-    slot_turns_run: [{ pitch: '', turns: '' }],
-    slot_turns_start: [{ pitch: '', turns: '' }],
-    slot_turns_3phase: [{ pitch: '', turns: '' }],
+    wires_run: [emptyWire()],
+    wires_start: [emptyWire()],
+    wires_3phase: [emptyWire()],
+    slot_turns_run: [emptySlotTurn()],
+    slot_turns_start: [emptySlotTurn()],
+    slot_turns_3phase: [emptySlotTurn()],
     weight: '', weight_run: '', weight_start: '', notes: ''
-};
-
-const cleanSlotTurns = (rows) => {
-    if (!Array.isArray(rows)) return null;
-    const valid = rows
-        .map(r => ({ pitch: String(r.pitch || '').trim(), turns: String(r.turns || '').trim() }))
-        .filter(r => r.pitch !== '' && r.turns !== '');
-    return valid.length ? valid : null;
 };
 
 const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
@@ -126,6 +42,15 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
     useEffect(() => {
         if (!isOpen) return;
         const w = initial ? { ...emptyWinding, ...initial } : { ...emptyWinding };
+        w.wires_run = normalizeWires(initial?.wires_run, {
+            swg: initial?.swg_run, turns: initial?.turns_run, wire_id: initial?.wire_id_run, wire_od: initial?.wire_od_run
+        });
+        w.wires_start = normalizeWires(initial?.wires_start, {
+            swg: initial?.swg_start, turns: initial?.turns_start, wire_id: initial?.wire_id_start, wire_od: initial?.wire_od_start
+        });
+        w.wires_3phase = normalizeWires(initial?.wires_3phase, {
+            swg: initial?.swg_3phase, turns: initial?.turns_3phase, wire_id: initial?.wire_id_3phase, wire_od: initial?.wire_od_3phase
+        });
         w.slot_turns_run = normalizeSlotTurns(initial?.slot_turns_run);
         w.slot_turns_start = normalizeSlotTurns(initial?.slot_turns_start);
         w.slot_turns_3phase = normalizeSlotTurns(initial?.slot_turns_3phase);
@@ -136,41 +61,36 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
     const effectivePhase = variant?.Phase || fallbackPhase;
     const is1Phase = effectivePhase === '1-PHASE';
     const set = (k, v) => setF(p => ({ ...p, [k]: v }));
-    const num = (k, label, step = 'any') => (
-        <div key={k}>
-            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">{label}</label>
-            <input
-                type="number"
-                step={step}
-                value={f[k] ?? ''}
-                onChange={e => set(k, e.target.value)}
-                className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-            />
-        </div>
-    );
 
     const submit = async (e) => {
         e.preventDefault();
         setBusy(true);
+        const cleanedRun = is1Phase ? cleanWires(f.wires_run) : null;
+        const cleanedStart = is1Phase ? cleanWires(f.wires_start) : null;
+        const cleaned3ph = is1Phase ? null : cleanWires(f.wires_3phase);
+
         const body = {
-            ...f,
+            Label: f.Label,
+            IsStandard: f.IsStandard,
+            slots: f.slots,
+            connection_type: f.connection_type,
+            notes: f.notes,
             hp: variant?.Hp ?? null,
             kw: variant?.Kw ?? null,
             phase: effectivePhase,
+            wires_run: cleanedRun,
+            wires_start: cleanedStart,
+            wires_3phase: cleaned3ph,
+            ...syncLegacyFromWires(cleanedRun, 'run'),
+            ...syncLegacyFromWires(cleanedStart, 'start'),
+            ...syncLegacyFromWires(cleaned3ph, '3phase'),
             slot_turns_run: is1Phase ? cleanSlotTurns(f.slot_turns_run) : null,
             slot_turns_start: is1Phase ? cleanSlotTurns(f.slot_turns_start) : null,
             slot_turns_3phase: is1Phase ? null : cleanSlotTurns(f.slot_turns_3phase),
+            weight: is1Phase ? null : f.weight,
+            weight_run: is1Phase ? f.weight_run : null,
+            weight_start: is1Phase ? f.weight_start : null,
         };
-        if (is1Phase) {
-            body.swg_3phase = null; body.wire_id_3phase = null; body.wire_od_3phase = null;
-            body.turns_3phase = null; body.weight = null;
-        } else {
-            body.swg_run = null; body.swg_start = null;
-            body.wire_id_run = null; body.wire_od_run = null;
-            body.wire_id_start = null; body.wire_od_start = null;
-            body.turns_run = null; body.turns_start = null;
-            body.weight_run = null; body.weight_start = null;
-        }
         try {
             if (initial) await catalogApi(`/windings/${initial.WindingId}`, { method: 'PUT', body });
             else await catalogApi(`/variants/${variant.VariantId}/windings`, { method: 'POST', body });
@@ -180,7 +100,7 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title={initial ? 'Edit winding' : 'Add winding'} maxWidth="max-w-4xl">
+        <Modal isOpen={isOpen} onClose={onClose} title={initial ? 'Edit winding' : 'Add winding'} maxWidth="max-w-5xl">
             <form onSubmit={submit} className="space-y-4">
                 <div className="flex flex-wrap items-center gap-3 text-xs bg-slate-50 dark:bg-slate-700/40 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700">
                     <span className="text-slate-500">From variant:</span>
@@ -231,27 +151,25 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
                 </div>
 
                 {is1Phase ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         <div className="bg-blue-50/50 dark:bg-blue-900/10 p-4 rounded-xl border border-blue-100 dark:border-blue-800/30 space-y-3">
                             <h4 className="font-semibold text-sm text-blue-800 dark:text-blue-300 border-b border-blue-200 dark:border-blue-800/50 pb-1.5">Main / Run Winding</h4>
-                            <div className="grid grid-cols-2 gap-3">
-                                {num('swg_run', 'SWG', '1')}
-                                {num('turns_run', 'Total Turns', '1')}
-                                {num('wire_id_run', 'Wire ID (mm)', '0.001')}
-                                {num('wire_od_run', 'Wire OD (mm)', '0.001')}
-                                <div className="col-span-2">{num('weight_run', 'Weight Run (Kgs)', '0.001')}</div>
+                            <WiresBuilder title="Wires (SWG & Turns)" rows={f.wires_run} onChange={val => set('wires_run', val)} />
+                            <div>
+                                <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight Run (Kgs)</label>
+                                <input type="number" step="0.001" value={f.weight_run ?? ''} onChange={e => set('weight_run', e.target.value)}
+                                    className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white" />
                             </div>
                             <SlotTurnsBuilder title="Slot Pitch & Turns" rows={f.slot_turns_run} onChange={val => set('slot_turns_run', val)} />
                         </div>
 
                         <div className="bg-orange-50/50 dark:bg-orange-900/10 p-4 rounded-xl border border-orange-100 dark:border-orange-800/30 space-y-3">
                             <h4 className="font-semibold text-sm text-orange-800 dark:text-orange-300 border-b border-orange-200 dark:border-orange-800/50 pb-1.5">Auxiliary / Start Winding</h4>
-                            <div className="grid grid-cols-2 gap-3">
-                                {num('swg_start', 'SWG', '1')}
-                                {num('turns_start', 'Total Turns', '1')}
-                                {num('wire_id_start', 'Wire ID (mm)', '0.001')}
-                                {num('wire_od_start', 'Wire OD (mm)', '0.001')}
-                                <div className="col-span-2">{num('weight_start', 'Weight Start (Kgs)', '0.001')}</div>
+                            <WiresBuilder title="Wires (SWG & Turns)" rows={f.wires_start} onChange={val => set('wires_start', val)} />
+                            <div>
+                                <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight Start (Kgs)</label>
+                                <input type="number" step="0.001" value={f.weight_start ?? ''} onChange={e => set('weight_start', e.target.value)}
+                                    className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white" />
                             </div>
                             <SlotTurnsBuilder title="Slot Pitch & Turns" rows={f.slot_turns_start} onChange={val => set('slot_turns_start', val)} />
                         </div>
@@ -259,14 +177,13 @@ const WindingModal = ({ isOpen, onClose, initial, variant, onSaved }) => {
                 ) : (
                     <div className="bg-purple-50/50 dark:bg-purple-900/10 p-4 rounded-xl border border-purple-100 dark:border-purple-800/30 space-y-3">
                         <h4 className="font-semibold text-sm text-purple-800 dark:text-purple-300 border-b border-purple-200 dark:border-purple-800/50 pb-1.5">3-Phase Winding Details</h4>
-                        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                            {num('swg_3phase', 'SWG', '1')}
-                            {num('turns_3phase', 'Total Turns', '1')}
-                            {num('wire_id_3phase', 'Wire ID (mm)', '0.001')}
-                            {num('wire_od_3phase', 'Wire OD (mm)', '0.001')}
-                            {num('weight', 'Weight (Kgs)', '0.001')}
+                        <WiresBuilder title="Wires (SWG & Turns)" rows={f.wires_3phase} onChange={val => set('wires_3phase', val)} />
+                        <div className="max-w-xs">
+                            <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight (Kgs)</label>
+                            <input type="number" step="0.001" value={f.weight ?? ''} onChange={e => set('weight', e.target.value)}
+                                className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white" />
                         </div>
-                        <div className="md:w-1/2">
+                        <div className="md:w-2/3">
                             <SlotTurnsBuilder title="Slot Pitch & Turns" rows={f.slot_turns_3phase} onChange={val => set('slot_turns_3phase', val)} />
                         </div>
                     </div>
@@ -284,15 +201,33 @@ const WindingCard = ({ w, variant, admin, onEdit, onDelete }) => {
     const hp = variant?.Hp ?? w.hp;
     const kw = variant?.Kw ?? w.kw;
     const is1Phase = phase === '1-PHASE';
-    const candidateRows = is1Phase
+
+    const sections = is1Phase
         ? [
-            ['Run', w.swg_run, w.wire_id_run, w.wire_od_run, w.turns_run, w.slot_turns_run, w.weight_run],
-            ['Start', w.swg_start, w.wire_id_start, w.wire_od_start, w.turns_start, w.slot_turns_start, w.weight_start]
+            {
+                label: 'Run',
+                wires: getDisplayWires(w.wires_run, { swg: w.swg_run, turns: w.turns_run, wire_id: w.wire_id_run, wire_od: w.wire_od_run }),
+                slotTurns: w.slot_turns_run,
+                weight: w.weight_run
+            },
+            {
+                label: 'Start',
+                wires: getDisplayWires(w.wires_start, { swg: w.swg_start, turns: w.turns_start, wire_id: w.wire_id_start, wire_od: w.wire_od_start }),
+                slotTurns: w.slot_turns_start,
+                weight: w.weight_start
+            }
         ]
         : [
-            ['3-Phase', w.swg_3phase, w.wire_id_3phase, w.wire_od_3phase, w.turns_3phase, w.slot_turns_3phase, w.weight]
+            {
+                label: '3-Phase',
+                wires: getDisplayWires(w.wires_3phase, { swg: w.swg_3phase, turns: w.turns_3phase, wire_id: w.wire_id_3phase, wire_od: w.wire_od_3phase }),
+                slotTurns: w.slot_turns_3phase,
+                weight: w.weight
+            }
         ];
-    const rows = candidateRows.filter(r => r.slice(1).some(x => (Array.isArray(x) ? x.length > 0 : x !== null && x !== undefined && x !== '')));
+
+    const activeSections = sections.filter(s => s.wires.length > 0 || (Array.isArray(s.slotTurns) && s.slotTurns.length > 0) || (s.weight !== null && s.weight !== undefined && s.weight !== ''));
+
     return (
         <div className="border border-slate-200 dark:border-slate-700 rounded-lg p-3 mb-3">
             <div className="flex items-center justify-between">
@@ -304,14 +239,32 @@ const WindingCard = ({ w, variant, admin, onEdit, onDelete }) => {
             <p className="text-xs text-slate-500 mt-1">
                 {[hp && `${Number(hp)} HP`, kw && `${Number(kw)} kW`, phase, w.slots && `${w.slots} slots`, w.connection_type && w.connection_type !== 'NONE' && w.connection_type].filter(Boolean).join(' · ')}
             </p>
-            {rows.length > 0 && (
+            {activeSections.length > 0 && (
                 <table className="w-full text-sm mt-2">
-                    <thead className="text-left text-slate-500"><tr><th></th><th>SWG</th><th>ID</th><th>OD</th><th>Turns</th><th>Pitch &amp; Turns</th><th>Weight (kg)</th></tr></thead>
-                    <tbody>{rows.map(r => (
-                        <tr key={r[0]} className="border-t border-slate-100 dark:border-slate-700">
-                            <td className="py-1 font-medium">{r[0]}</td><td>{r[1] ?? '-'}</td><td>{r[2] ?? '-'}</td><td>{r[3] ?? '-'}</td><td>{r[4] ?? '-'}</td>
-                            <td>{formatSlotTurns(r[5])}</td><td>{r[6] ?? '-'}</td>
-                        </tr>))}</tbody>
+                    <thead className="text-left text-slate-500">
+                        <tr><th></th><th>SWG</th><th>Turns</th><th>ID</th><th>OD</th><th>Pitch &amp; Turns</th><th>Weight (kg)</th></tr>
+                    </thead>
+                    <tbody>
+                        {activeSections.map(s => {
+                            const wireList = s.wires.length ? s.wires : [{ swg: '-', turns: '-', wire_id: '-', wire_od: '-' }];
+                            return wireList.map((wire, idx) => (
+                                <tr key={`${s.label}-${idx}`} className="border-t border-slate-100 dark:border-slate-700">
+                                    {idx === 0 && (
+                                        <td rowSpan={wireList.length} className="py-1 font-medium align-top">
+                                            {s.label}
+                                            {wireList.length > 1 && <span className="block text-[11px] font-normal text-slate-400">{wireList.length} wires</span>}
+                                        </td>
+                                    )}
+                                    <td className="py-1">{wire.swg !== '' && wire.swg !== null && wire.swg !== undefined ? wire.swg : '-'}</td>
+                                    <td>{wire.turns !== '' && wire.turns !== null && wire.turns !== undefined ? wire.turns : '-'}</td>
+                                    <td>{wire.wire_id !== '' && wire.wire_id !== null && wire.wire_id !== undefined ? wire.wire_id : '-'}</td>
+                                    <td>{wire.wire_od !== '' && wire.wire_od !== null && wire.wire_od !== undefined ? wire.wire_od : '-'}</td>
+                                    {idx === 0 && <td rowSpan={wireList.length} className="align-top py-1">{formatSlotTurns(s.slotTurns)}</td>}
+                                    {idx === 0 && <td rowSpan={wireList.length} className="align-top py-1">{s.weight ?? '-'}</td>}
+                                </tr>
+                            ));
+                        })}
+                    </tbody>
                 </table>
             )}
             {w.notes && <p className="text-sm mt-2">{w.notes}</p>}

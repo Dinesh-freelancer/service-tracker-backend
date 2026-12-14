@@ -10,7 +10,7 @@ async function getWindingDetails(req, res, next) {
 
         // Parse JSON fields if they come back as strings (MySQL JSON type usually returns parsed objects in mysql2, but just to be safe)
         if (details) {
-            ['slot_turns_run', 'slot_turns_start', 'slot_turns_3phase'].forEach(field => {
+            ['slot_turns_run', 'slot_turns_start', 'slot_turns_3phase', 'wires_run', 'wires_start', 'wires_3phase'].forEach(field => {
                 if (typeof details[field] === 'string') {
                     try { details[field] = JSON.parse(details[field]); } catch(e) {}
                 }
