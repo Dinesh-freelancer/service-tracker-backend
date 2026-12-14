@@ -254,12 +254,18 @@ const deleteCompat = wrap(async (req, res) => {
 // Variants of the opposite kind to pick from when adding compatibility
 const listCompatCandidates = wrap(async (req, res) => {
     const kind = req.query.kind === 'MOTOR' ? 'MOTOR' : 'PUMP';
-    const q = req.query.q ? `%${req.query.q}%` : '%';
+    const words = String(req.query.q || '').trim().split(/\s+/).filter(Boolean);
+    const where = ['m.Kind = ?'];
+    const params = [kind];
+    for (const w of words) {
+        where.push(`CONCAT_WS(' ', m.Make, m.Model, v.VariantCode, COALESCE(v.Hp, ''), COALESCE(v.Phase, '')) LIKE ?`);
+        params.push(`%${w}%`);
+    }
     const [rows] = await pool.query(
         `SELECT v.VariantId, v.VariantCode, v.Hp, v.Phase, m.Make, m.Model
          FROM catalog_variants v JOIN catalog_models m ON m.ModelId = v.ModelId
-         WHERE m.Kind = ? AND (m.Make LIKE ? OR m.Model LIKE ? OR v.VariantCode LIKE ?)
-         ORDER BY m.Make, m.Model, v.VariantCode LIMIT 50`, [kind, q, q, q]);
+         WHERE ${where.join(' AND ')}
+         ORDER BY m.Make, m.Model, v.VariantCode LIMIT 50`, params);
     res.json(rows);
 });
 

@@ -280,26 +280,54 @@ const CompatSection = ({ variant, admin, reload }) => {
     const [open, setOpen] = useState(false);
     const [q, setQ] = useState('');
     const [cands, setCands] = useState([]);
-    const [pick, setPick] = useState('');
+    const [searching, setSearching] = useState(false);
+    const [picked, setPicked] = useState(null);
     const [notes, setNotes] = useState('');
+    const [saving, setSaving] = useState(false);
     const otherKind = variant.Kind === 'PUMP' ? 'MOTOR' : 'PUMP';
+    const otherLabel = otherKind === 'MOTOR' ? 'motor' : 'pump';
+    const linkedIds = new Set((variant.compat || []).map(c => c.VariantId));
+
+    const closeModal = () => {
+        setOpen(false);
+        setQ('');
+        setPicked(null);
+        setNotes('');
+    };
+
     useEffect(() => {
         if (!open) return;
-        const t = setTimeout(() => catalogApi(`/compat/candidates?kind=${otherKind}&q=${encodeURIComponent(q)}`).then(setCands).catch(() => {}), 200);
-        return () => clearTimeout(t);
+        let cancelled = false;
+        setSearching(true);
+        const t = setTimeout(() => {
+            catalogApi(`/compat/candidates?kind=${otherKind}&q=${encodeURIComponent(q)}`)
+                .then(rows => { if (!cancelled) setCands(rows); })
+                .catch(errToast)
+                .finally(() => { if (!cancelled) setSearching(false); });
+        }, 200);
+        return () => { cancelled = true; clearTimeout(t); };
     }, [open, q, otherKind]);
+
     const add = async (e) => {
         e.preventDefault();
-        if (!pick) return toast.error('Select a variant');
+        if (!picked) return toast.error(`Select a ${otherLabel} variant first`);
+        setSaving(true);
         const body = variant.Kind === 'PUMP'
-            ? { PumpVariantId: variant.VariantId, MotorVariantId: Number(pick), Notes: notes }
-            : { PumpVariantId: Number(pick), MotorVariantId: variant.VariantId, Notes: notes };
-        try { await catalogApi('/compat', { method: 'POST', body }); setOpen(false); setPick(''); setNotes(''); reload(); } catch (err) { errToast(err); }
+            ? { PumpVariantId: variant.VariantId, MotorVariantId: picked.VariantId, Notes: notes }
+            : { PumpVariantId: picked.VariantId, MotorVariantId: variant.VariantId, Notes: notes };
+        try {
+            await catalogApi('/compat', { method: 'POST', body });
+            toast.success('Pairing added');
+            closeModal();
+            reload();
+        } catch (err) { errToast(err); } finally { setSaving(false); }
     };
+
     const remove = async (id) => {
         if (!window.confirm('Remove this pairing?')) return;
         try { await catalogApi(`/compat/${id}`, { method: 'DELETE' }); reload(); } catch (err) { errToast(err); }
     };
+
     const title = variant.Kind === 'PUMP' ? 'Compatible motors' : 'Compatible pumps';
     return (
         <Card title={title} action={admin && <AddBtn onClick={() => setOpen(true)}>Add pairing</AddBtn>}>
@@ -313,14 +341,68 @@ const CompatSection = ({ variant, admin, reload }) => {
                 ))}
                 {!variant.compat.length && <li className="text-center text-slate-500 py-2">No pairings yet.</li>}
             </ul>
-            <Modal isOpen={open} onClose={() => setOpen(false)} title={`Add compatible ${otherKind.toLowerCase()}`}>
+            <Modal isOpen={open} onClose={closeModal} title={`Add compatible ${otherLabel}`} maxWidth="max-w-lg">
                 <form onSubmit={add} className="space-y-3">
-                    <Input label="Search" value={q} onChange={e => setQ(e.target.value)} placeholder="make, model or variant code" />
-                    <select className={selectCls} size={6} value={pick} onChange={e => setPick(e.target.value)}>
-                        {cands.map(c => <option key={c.VariantId} value={c.VariantId}>{c.Make} {c.Model} / {c.VariantCode}{c.Hp ? ` (${Number(c.Hp)} HP)` : ''}</option>)}
-                    </select>
+                    {picked ? (
+                        <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 flex items-center justify-between text-sm">
+                            <div>
+                                <div className="font-medium text-slate-900 dark:text-white">{picked.Make} {picked.Model} / {picked.VariantCode}</div>
+                                <div className="text-xs text-slate-500">
+                                    {[picked.Hp && `${Number(picked.Hp)} HP`, picked.Phase].filter(Boolean).join(' · ') || otherKind}
+                                </div>
+                            </div>
+                            <button type="button" className="text-xs text-blue-600 hover:underline" onClick={() => setPicked(null)}>Change</button>
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            <Input
+                                label={`Search ${otherLabel} variants`}
+                                value={q}
+                                onChange={e => setQ(e.target.value)}
+                                placeholder="Search by make, model, variant code or HP..."
+                            />
+                            <div className="border border-slate-200 dark:border-slate-700 rounded-lg max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700">
+                                {searching ? (
+                                    <div className="p-4 flex justify-center text-slate-400"><Loader2 size={18} className="animate-spin" /></div>
+                                ) : cands.length === 0 ? (
+                                    <div className="p-4 text-center text-xs text-slate-500">
+                                        {q.trim()
+                                            ? `No ${otherLabel} variants match "${q.trim()}".`
+                                            : `No ${otherLabel} variants found. Create a model with kind "${otherKind}" and add a variant first.`}
+                                    </div>
+                                ) : (
+                                    cands.map(c => {
+                                        const already = linkedIds.has(c.VariantId);
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={c.VariantId}
+                                                disabled={already}
+                                                onClick={() => setPicked(c)}
+                                                className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between transition-colors ${
+                                                    already
+                                                        ? 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-800/50'
+                                                        : 'hover:bg-blue-50 dark:hover:bg-slate-700'
+                                                }`}
+                                            >
+                                                <div>
+                                                    <div className="font-medium text-slate-900 dark:text-white">{c.Make} {c.Model} / {c.VariantCode}</div>
+                                                    <div className="text-xs text-slate-500">{[c.Hp && `${Number(c.Hp)} HP`, c.Phase].filter(Boolean).join(' · ')}</div>
+                                                </div>
+                                                {already ? (
+                                                    <span className="text-xs text-slate-400">Already paired</span>
+                                                ) : (
+                                                    <span className="text-xs text-blue-600">Select</span>
+                                                )}
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    )}
                     <Input label="Notes (adapter, coupling, etc.)" value={notes} onChange={e => setNotes(e.target.value)} />
-                    <Button type="submit">Add</Button>
+                    <Button type="submit" isLoading={saving} disabled={!picked}>Add pairing</Button>
                 </form>
             </Modal>
         </Card>
