@@ -33,6 +33,7 @@ import ModelDetail from './pages/catalog/ModelDetail';
 import VariantDetail from './pages/catalog/VariantDetail';
 import PartRoles from './pages/catalog/PartRoles';
 import CatalogImport from './pages/catalog/CatalogImport';
+import PerformanceCompare from './pages/catalog/PerformanceCompare';
 import Buy from './pages/public/Buy';
 import BuyDetails from './pages/public/BuyDetails';
 import './App.css';
@@ -79,6 +80,7 @@ function App() {
           <Route path="catalog/variants/:id" element={<VariantDetail />} />
           <Route path="catalog/roles" element={<PartRoles />} />
           <Route path="catalog/import" element={<CatalogImport />} />
+          <Route path="catalog/compare" element={<PerformanceCompare />} />
 
           <Route path="customers" element={<Customers />} />
           <Route path="enquiries" element={<Enquiries />} />

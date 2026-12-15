@@ -158,13 +158,19 @@ const getVariant = wrap(async (req, res) => {
         'SELECT * FROM catalog_documents WHERE VariantId = ? OR ModelId = ? ORDER BY CreatedAt DESC', [id, variant.ModelId]);
     // Compatibility: if this is a pump, list motors; if a motor, list pumps.
     const [asPump] = await pool.query(
-        `SELECT c.CompatId, c.Notes, v.VariantId, v.VariantCode, v.Hp, v.Phase, m.Make, m.Model, 'MOTOR' AS OtherKind
+        `SELECT c.CompatId, c.Notes, v.VariantId, v.VariantCode, v.Hp, v.Phase, m.Make, m.Model, 'MOTOR' AS OtherKind,
+                (p.PerformanceId IS NOT NULL) AS HasPerformance
          FROM catalog_compat c JOIN catalog_variants v ON v.VariantId = c.MotorVariantId
-         JOIN catalog_models m ON m.ModelId = v.ModelId WHERE c.PumpVariantId = ?`, [id]);
+         JOIN catalog_models m ON m.ModelId = v.ModelId
+         LEFT JOIN catalog_performance p ON p.CompatId = c.CompatId
+         WHERE c.PumpVariantId = ?`, [id]);
     const [asMotor] = await pool.query(
-        `SELECT c.CompatId, c.Notes, v.VariantId, v.VariantCode, v.Hp, v.Phase, m.Make, m.Model, 'PUMP' AS OtherKind
+        `SELECT c.CompatId, c.Notes, v.VariantId, v.VariantCode, v.Hp, v.Phase, m.Make, m.Model, 'PUMP' AS OtherKind,
+                (p.PerformanceId IS NOT NULL) AS HasPerformance
          FROM catalog_compat c JOIN catalog_variants v ON v.VariantId = c.PumpVariantId
-         JOIN catalog_models m ON m.ModelId = v.ModelId WHERE c.MotorVariantId = ?`, [id]);
+         JOIN catalog_models m ON m.ModelId = v.ModelId
+         LEFT JOIN catalog_performance p ON p.CompatId = c.CompatId
+         WHERE c.MotorVariantId = ?`, [id]);
     res.json({ ...variant, windings: windings.map(parseWinding), parts, documents, compat: [...asPump, ...asMotor] });
 });
 
@@ -366,6 +372,192 @@ const listMakes = wrap(async (req, res) => {
     res.json(rows.map(r => r.Make));
 });
 
+// ---------- performance charts ----------
+const PERF_FIELDS = ['RatedCurrent', 'MaxCurrent', 'CableSize', 'StartingMethod', 'SellingPrice', 'Notes'];
+
+function parsePerformance(row) {
+    if (!row) return null;
+    if (typeof row.CurvePoints === 'string') {
+        try { row.CurvePoints = JSON.parse(row.CurvePoints); } catch (e) { row.CurvePoints = []; }
+    }
+    if (!Array.isArray(row.CurvePoints)) row.CurvePoints = [];
+    return row;
+}
+
+function buildPerfPayload(body) {
+    const data = pick(body, PERF_FIELDS);
+    let points = [];
+    if (Array.isArray(body.CurvePoints)) {
+        for (const pt of body.CurvePoints) {
+            if (pt === null || pt === undefined) continue;
+            const dStr = pt.discharge === undefined || pt.discharge === null ? '' : String(pt.discharge).trim();
+            const hStr = pt.head === undefined || pt.head === null ? '' : String(pt.head).trim();
+            if (dStr === '' && hStr === '') continue;
+            const discharge = Number(dStr);
+            const head = Number(hStr);
+            if (Number.isNaN(discharge) || Number.isNaN(head)) {
+                throw httpError(400, 'Every curve point must have valid numeric discharge (LPM) and head (m)');
+            }
+            points.push({ discharge, head });
+        }
+    }
+    points.sort((a, b) => a.discharge - b.discharge);
+    data.CurvePoints = points.length ? JSON.stringify(points) : null;
+    if (points.length) {
+        data.MinHeadM = Math.min(...points.map(p => p.head));
+        data.MaxHeadM = Math.max(...points.map(p => p.head));
+        data.MaxDischargeLpm = Math.max(...points.map(p => p.discharge));
+    } else {
+        data.MinHeadM = null;
+        data.MaxHeadM = null;
+        data.MaxDischargeLpm = null;
+    }
+    return data;
+}
+
+const getVariantPerformance = wrap(async (req, res) => {
+    const [[row]] = await pool.query('SELECT * FROM catalog_performance WHERE VariantId = ?', [req.params.variantId]);
+    res.json(parsePerformance(row));
+});
+
+const saveVariantPerformance = wrap(async (req, res) => {
+    const variant = await getVariantWithModel(pool, req.params.variantId);
+    if (!variant) throw httpError(404, 'Variant not found');
+    if (variant.Kind !== 'PUMPSET') throw httpError(400, 'Variant performance is only for combined PUMPSET variants; for pumps/motors attach it to a pairing');
+    const data = buildPerfPayload(req.body);
+    const [[existing]] = await pool.query('SELECT PerformanceId FROM catalog_performance WHERE VariantId = ?', [variant.VariantId]);
+    if (existing) {
+        await updateRow(pool, 'catalog_performance', 'PerformanceId', existing.PerformanceId, data);
+    } else {
+        await insertRow(pool, 'catalog_performance', { VariantId: variant.VariantId, ...data });
+    }
+    const [[saved]] = await pool.query('SELECT * FROM catalog_performance WHERE VariantId = ?', [variant.VariantId]);
+    res.json(parsePerformance(saved));
+});
+
+const deleteVariantPerformance = wrap(async (req, res) => {
+    await pool.query('DELETE FROM catalog_performance WHERE VariantId = ?', [req.params.variantId]);
+    res.json({ message: 'Deleted' });
+});
+
+const getCompatPerformance = wrap(async (req, res) => {
+    const [[row]] = await pool.query('SELECT * FROM catalog_performance WHERE CompatId = ?', [req.params.compatId]);
+    res.json(parsePerformance(row));
+});
+
+const saveCompatPerformance = wrap(async (req, res) => {
+    const [[compat]] = await pool.query('SELECT CompatId FROM catalog_compat WHERE CompatId = ?', [req.params.compatId]);
+    if (!compat) throw httpError(404, 'Pairing not found');
+    const data = buildPerfPayload(req.body);
+    const [[existing]] = await pool.query('SELECT PerformanceId FROM catalog_performance WHERE CompatId = ?', [compat.CompatId]);
+    if (existing) {
+        await updateRow(pool, 'catalog_performance', 'PerformanceId', existing.PerformanceId, data);
+    } else {
+        await insertRow(pool, 'catalog_performance', { CompatId: compat.CompatId, ...data });
+    }
+    const [[saved]] = await pool.query('SELECT * FROM catalog_performance WHERE CompatId = ?', [compat.CompatId]);
+    res.json(parsePerformance(saved));
+});
+
+const deleteCompatPerformance = wrap(async (req, res) => {
+    await pool.query('DELETE FROM catalog_performance WHERE CompatId = ?', [req.params.compatId]);
+    res.json({ message: 'Deleted' });
+});
+
+const comparePerformance = wrap(async (req, res) => {
+    // 1. Combined pumpsets
+    const [pumpsets] = await pool.query(
+        `SELECT p.*, v.VariantCode, v.Hp, v.Kw, v.Phase, v.Stages, v.OutletSize, v.ListPrice,
+                m.ModelId, m.Make, m.Model
+         FROM catalog_performance p
+         JOIN catalog_variants v ON v.VariantId = p.VariantId
+         JOIN catalog_models m ON m.ModelId = v.ModelId
+         WHERE p.VariantId IS NOT NULL AND m.IsActive = 1 AND v.IsActive = 1
+         ORDER BY m.Make, m.Model, v.VariantCode`
+    );
+
+    // 2. Pump + Motor pairings
+    const [combos] = await pool.query(
+        `SELECT p.*, c.PumpVariantId, c.MotorVariantId, c.Notes AS CompatNotes,
+                pv.VariantCode AS PumpVariantCode, pv.Stages, pv.OutletSize, pv.ListPrice AS PumpListPrice,
+                pm.ModelId AS PumpModelId, pm.Make AS PumpMake, pm.Model AS PumpModel,
+                mv.VariantCode AS MotorVariantCode, mv.Hp, mv.Kw, mv.Phase, mv.ListPrice AS MotorListPrice,
+                mm.ModelId AS MotorModelId, mm.Make AS MotorMake, mm.Model AS MotorModel
+         FROM catalog_performance p
+         JOIN catalog_compat c ON c.CompatId = p.CompatId
+         JOIN catalog_variants pv ON pv.VariantId = c.PumpVariantId
+         JOIN catalog_models pm ON pm.ModelId = pv.ModelId
+         JOIN catalog_variants mv ON mv.VariantId = c.MotorVariantId
+         JOIN catalog_models mm ON mm.ModelId = mv.ModelId
+         WHERE p.CompatId IS NOT NULL AND pm.IsActive = 1 AND pv.IsActive = 1 AND mm.IsActive = 1 AND mv.IsActive = 1
+         ORDER BY pm.Make, pm.Model, pv.VariantCode, mm.Make, mm.Model, mv.VariantCode`
+    );
+
+    const unified = [
+        ...pumpsets.map(r => {
+            const p = parsePerformance(r);
+            return {
+                PerformanceId: p.PerformanceId,
+                Type: 'PUMPSET',
+                VariantId: p.VariantId,
+                CompatId: null,
+                ModelId: p.ModelId,
+                Title: `${p.Make} ${p.Model} / ${p.VariantCode}`,
+                Subtitle: 'Combined pumpset',
+                Make: p.Make,
+                Hp: p.Hp !== null ? Number(p.Hp) : null,
+                Kw: p.Kw !== null ? Number(p.Kw) : null,
+                Phase: p.Phase,
+                Stages: p.Stages,
+                OutletSize: p.OutletSize,
+                RatedCurrent: p.RatedCurrent !== null ? Number(p.RatedCurrent) : null,
+                MaxCurrent: p.MaxCurrent !== null ? Number(p.MaxCurrent) : null,
+                CableSize: p.CableSize,
+                StartingMethod: p.StartingMethod,
+                SellingPrice: p.SellingPrice !== null ? Number(p.SellingPrice) : null,
+                MinHeadM: p.MinHeadM !== null ? Number(p.MinHeadM) : null,
+                MaxHeadM: p.MaxHeadM !== null ? Number(p.MaxHeadM) : null,
+                MaxDischargeLpm: p.MaxDischargeLpm !== null ? Number(p.MaxDischargeLpm) : null,
+                CurvePoints: p.CurvePoints,
+                Notes: p.Notes
+            };
+        }),
+        ...combos.map(r => {
+            const p = parsePerformance(r);
+            return {
+                PerformanceId: p.PerformanceId,
+                Type: 'COMBO',
+                VariantId: p.PumpVariantId,
+                MotorVariantId: p.MotorVariantId,
+                CompatId: p.CompatId,
+                ModelId: p.PumpModelId,
+                Title: `${p.PumpMake} ${p.PumpModel} (${p.PumpVariantCode}) + ${p.MotorMake} ${p.MotorModel} (${p.MotorVariantCode})`,
+                Subtitle: 'Pump + Motor pair',
+                Make: p.PumpMake === p.MotorMake ? p.PumpMake : `${p.PumpMake} / ${p.MotorMake}`,
+                PumpMake: p.PumpMake,
+                MotorMake: p.MotorMake,
+                Hp: p.Hp !== null ? Number(p.Hp) : null,
+                Kw: p.Kw !== null ? Number(p.Kw) : null,
+                Phase: p.Phase,
+                Stages: p.Stages,
+                OutletSize: p.OutletSize,
+                RatedCurrent: p.RatedCurrent !== null ? Number(p.RatedCurrent) : null,
+                MaxCurrent: p.MaxCurrent !== null ? Number(p.MaxCurrent) : null,
+                CableSize: p.CableSize,
+                StartingMethod: p.StartingMethod,
+                SellingPrice: p.SellingPrice !== null ? Number(p.SellingPrice) : null,
+                MinHeadM: p.MinHeadM !== null ? Number(p.MinHeadM) : null,
+                MaxHeadM: p.MaxHeadM !== null ? Number(p.MaxHeadM) : null,
+                MaxDischargeLpm: p.MaxDischargeLpm !== null ? Number(p.MaxDischargeLpm) : null,
+                CurvePoints: p.CurvePoints,
+                Notes: p.Notes || p.CompatNotes
+            };
+        })
+    ];
+
+    res.json(unified);
+});
+
 module.exports = {
     MODEL_FIELDS, VARIANT_FIELDS, WINDING_FIELDS, KINDS, DOC_TYPES, JSON_FIELDS,
     httpError, wrap, insertRow, updateRow,
@@ -375,5 +567,8 @@ module.exports = {
     createCompat, updateCompat, deleteCompat, listCompatCandidates,
     listRoles, createRole, updateRole, deleteRole,
     createPart, updatePart, deletePart, getPartFits,
-    createDocument, deleteDocument, listMakes
+    createDocument, deleteDocument, listMakes,
+    getVariantPerformance, saveVariantPerformance, deleteVariantPerformance,
+    getCompatPerformance, saveCompatPerformance, deleteCompatPerformance,
+    comparePerformance
 };

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `catalog_models` (
   `UpdatedAt` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`ModelId`),
   UNIQUE KEY `uq_catalog_make_model` (`Make`, `Model`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `catalog_variants` (
   `VariantId` int NOT NULL AUTO_INCREMENT,
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS `catalog_variants` (
   PRIMARY KEY (`VariantId`),
   UNIQUE KEY `uq_variant_code` (`ModelId`, `VariantCode`),
   CONSTRAINT `fk_cv_model` FOREIGN KEY (`ModelId`) REFERENCES `catalog_models` (`ModelId`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `catalog_compat` (
   `CompatId` int NOT NULL AUTO_INCREMENT,
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS `catalog_compat` (
   KEY `idx_compat_motor` (`MotorVariantId`),
   CONSTRAINT `fk_cc_pump` FOREIGN KEY (`PumpVariantId`) REFERENCES `catalog_variants` (`VariantId`) ON DELETE CASCADE,
   CONSTRAINT `fk_cc_motor` FOREIGN KEY (`MotorVariantId`) REFERENCES `catalog_variants` (`VariantId`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `catalog_part_roles` (
   `RoleId` int NOT NULL AUTO_INCREMENT,
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS `catalog_part_roles` (
   `SortOrder` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`RoleId`),
   UNIQUE KEY `uq_role_name` (`RoleName`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO `catalog_part_roles` (`RoleName`, `SortOrder`) VALUES
   ('Mechanical Seal', 1), ('Bearing DE', 2), ('Bearing NDE', 3), ('Capacitor', 4),
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS `catalog_parts` (
   CONSTRAINT `fk_cp_role` FOREIGN KEY (`RoleId`) REFERENCES `catalog_part_roles` (`RoleId`),
   CONSTRAINT `fk_cp_model` FOREIGN KEY (`ModelId`) REFERENCES `catalog_models` (`ModelId`) ON DELETE CASCADE,
   CONSTRAINT `fk_cp_variant` FOREIGN KEY (`VariantId`) REFERENCES `catalog_variants` (`VariantId`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- One row = one complete winding option (Standard or alternate) for a motor-capable variant
 CREATE TABLE IF NOT EXISTS `catalog_windings` (
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS `catalog_windings` (
   PRIMARY KEY (`WindingId`),
   UNIQUE KEY `uq_winding_label` (`VariantId`, `Label`),
   CONSTRAINT `fk_cw_variant` FOREIGN KEY (`VariantId`) REFERENCES `catalog_variants` (`VariantId`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `catalog_documents` (
   `DocId` int NOT NULL AUTO_INCREMENT,
@@ -138,4 +138,4 @@ CREATE TABLE IF NOT EXISTS `catalog_documents` (
   KEY `idx_cd_variant` (`VariantId`),
   CONSTRAINT `fk_cd_model` FOREIGN KEY (`ModelId`) REFERENCES `catalog_models` (`ModelId`) ON DELETE CASCADE,
   CONSTRAINT `fk_cd_variant` FOREIGN KEY (`VariantId`) REFERENCES `catalog_variants` (`VariantId`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -60,6 +60,15 @@ router.delete('/parts/:id', WRITE, c.deletePart);
 router.post('/documents', WRITE, c.createDocument);
 router.delete('/documents/:id', WRITE, c.deleteDocument);
 
+// Performance charts (combined pumpsets & pump-motor pairings)
+router.get('/performance/compare', READ, c.comparePerformance);
+router.get('/performance/variant/:variantId', READ, c.getVariantPerformance);
+router.put('/performance/variant/:variantId', WRITE, c.saveVariantPerformance);
+router.delete('/performance/variant/:variantId', WRITE, c.deleteVariantPerformance);
+router.get('/performance/compat/:compatId', READ, c.getCompatPerformance);
+router.put('/performance/compat/:compatId', WRITE, c.saveCompatPerformance);
+router.delete('/performance/compat/:compatId', WRITE, c.deleteCompatPerformance);
+
 // Bulk import
 router.get('/import/guide', WRITE, imp.importGuide);
 router.get('/import/template', WRITE, imp.downloadTemplate);

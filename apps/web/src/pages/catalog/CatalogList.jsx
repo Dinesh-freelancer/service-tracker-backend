@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Loader2, Upload, Tags, Search } from 'lucide-react';
+import { Plus, Loader2, Upload, Tags, Search, Activity } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
@@ -52,13 +52,16 @@ const CatalogList = () => {
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold">Pump &amp; Motor Catalog</h1>
-                {admin && (
-                    <div className="flex gap-2">
-                        <Link to="/dashboard/catalog/roles" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm"><Tags size={16} /> Part roles</Link>
-                        <Link to="/dashboard/catalog/import" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm"><Upload size={16} /> Import</Link>
-                        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm"><Plus size={16} /> Add model</button>
-                    </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                    <Link to="/dashboard/catalog/compare" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-blue-300 text-blue-600 dark:border-blue-700 dark:text-blue-400 text-sm font-medium"><Activity size={16} /> Compare performance</Link>
+                    {admin && (
+                        <>
+                            <Link to="/dashboard/catalog/roles" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm"><Tags size={16} /> Part roles</Link>
+                            <Link to="/dashboard/catalog/import" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm"><Upload size={16} /> Import</Link>
+                            <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm"><Plus size={16} /> Add model</button>
+                        </>
+                    )}
+                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">

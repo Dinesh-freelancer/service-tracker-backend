@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { Loader2, Pencil, Trash2, Star } from 'lucide-react';
+import { Loader2, Pencil, Trash2, Star, Activity } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
@@ -9,6 +9,7 @@ import { catalogApi, isCatalogAdmin } from '../../utils/catalogApi';
 import { Card, AddBtn, PartsSection, DocumentsSection, BackLink, errToast, selectCls } from './shared';
 import { KindBadge } from './CatalogList';
 import VariantForm from './VariantForm';
+import { VariantPerformanceCard, CompatPerformanceModal } from './PerformanceSection';
 import {
     WiresBuilder,
     SlotTurnsBuilder,
@@ -284,6 +285,7 @@ const CompatSection = ({ variant, admin, reload }) => {
     const [picked, setPicked] = useState(null);
     const [notes, setNotes] = useState('');
     const [saving, setSaving] = useState(false);
+    const [perfCompat, setPerfCompat] = useState(null);
     const otherKind = variant.Kind === 'PUMP' ? 'MOTOR' : 'PUMP';
     const otherLabel = otherKind === 'MOTOR' ? 'motor' : 'pump';
     const linkedIds = new Set((variant.compat || []).map(c => c.VariantId));
@@ -333,10 +335,23 @@ const CompatSection = ({ variant, admin, reload }) => {
         <Card title={title} action={admin && <AddBtn onClick={() => setOpen(true)}>Add pairing</AddBtn>}>
             <ul className="space-y-2 text-sm">
                 {variant.compat.map(c => (
-                    <li key={c.CompatId} className="flex items-center justify-between">
+                    <li key={c.CompatId} className="flex flex-wrap items-center justify-between gap-2 py-1 border-b last:border-b-0 border-slate-100 dark:border-slate-700/60">
                         <span><Link className="text-blue-600 hover:underline" to={`/dashboard/catalog/variants/${c.VariantId}`}>{c.Make} {c.Model} / {c.VariantCode}</Link>
                             {c.Hp ? ` · ${Number(c.Hp)} HP` : ''}{c.Notes ? <span className="text-slate-500"> — {c.Notes}</span> : null}</span>
-                        {admin && <button className="text-red-500" onClick={() => remove(c.CompatId)}><Trash2 size={14} /></button>}
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setPerfCompat(c)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                                    c.HasPerformance
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                        : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700/40'
+                                }`}
+                            >
+                                <Activity size={13} /> {c.HasPerformance ? 'Performance' : (admin ? 'Add performance' : 'No curve')}
+                            </button>
+                            {admin && <button className="text-red-500" onClick={() => remove(c.CompatId)}><Trash2 size={14} /></button>}
+                        </div>
                     </li>
                 ))}
                 {!variant.compat.length && <li className="text-center text-slate-500 py-2">No pairings yet.</li>}
@@ -405,6 +420,13 @@ const CompatSection = ({ variant, admin, reload }) => {
                     <Button type="submit" isLoading={saving} disabled={!picked}>Add pairing</Button>
                 </form>
             </Modal>
+            <CompatPerformanceModal
+                compat={perfCompat}
+                title={perfCompat ? `${variant.Make} ${variant.Model} (${variant.VariantCode}) + ${perfCompat.Make} ${perfCompat.Model} (${perfCompat.VariantCode})` : ''}
+                admin={admin}
+                onClose={() => setPerfCompat(null)}
+                onChanged={reload}
+            />
         </Card>
     );
 };
@@ -479,6 +501,7 @@ const VariantDetail = () => {
                 </Card>
             )}
 
+            {v.Kind === 'PUMPSET' && <VariantPerformanceCard variantId={v.VariantId} admin={admin} />}
             {v.Kind !== 'PUMPSET' && <CompatSection variant={v} admin={admin} reload={load} />}
             <PartsSection parts={v.parts} scope="VariantId" scopeId={v.VariantId} admin={admin} reload={load} variantMode />
             <DocumentsSection documents={v.documents} scope="VariantId" scopeId={v.VariantId} admin={admin} reload={load} variantMode />
