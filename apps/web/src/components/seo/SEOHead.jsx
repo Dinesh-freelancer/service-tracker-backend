@@ -6,7 +6,7 @@ const SEOHead = () => {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
     "name": "Rassi & Company",
-    "description": "Expert Pump Repair & Service in Chennai with over 20 years of experience.",
+    "description": "Motor Service Center in Chennai with over 20 years of experience in pump and motor repair.",
     "address": {
       "@type": "PostalAddress",
       "streetAddress": "Krishnan Koil Street, Mannady",
