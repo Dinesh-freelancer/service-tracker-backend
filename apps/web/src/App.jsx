@@ -7,7 +7,10 @@ import Placeholder from './pages/Placeholder';
 import JobsList from './pages/jobs/JobsList';
 import CreateJob from './pages/jobs/CreateJob';
 import JobDetails from './pages/jobs/JobDetails';
+import TodoList from './pages/todo/TodoList';
+import FreeOfCostClaims from './pages/foc/FreeOfCostClaims';
 import DashboardLayout from './layout/DashboardLayout';
+import IncidentLogs from './pages/admin/IncidentLogs';
 import UserManagement from './pages/settings/UserManagement';
 import Workers from './pages/admin/Workers';
 import Customers from './pages/admin/Customers';
@@ -24,6 +27,13 @@ import CreatePurchase from './pages/admin/CreatePurchase';
 import Attendance from './pages/admin/Attendance';
 import SalesItems from './pages/admin/SalesItems';
 import Enquiries from './pages/admin/Enquiries';
+import SparesSearch from './pages/admin/SparesSearch';
+import CatalogList from './pages/catalog/CatalogList';
+import ModelDetail from './pages/catalog/ModelDetail';
+import VariantDetail from './pages/catalog/VariantDetail';
+import PartRoles from './pages/catalog/PartRoles';
+import CatalogImport from './pages/catalog/CatalogImport';
+import PerformanceCompare from './pages/catalog/PerformanceCompare';
 import Buy from './pages/public/Buy';
 import BuyDetails from './pages/public/BuyDetails';
 import './App.css';
@@ -57,9 +67,20 @@ function App() {
           <Route path="jobs" element={<JobsList />} />
           <Route path="jobs/new" element={<CreateJob />} />
           <Route path="jobs/:jobNumber" element={<JobDetails />} />
+            <Route path="todos" element={<ProtectedRoute allowedRoles={['Admin', 'Owner']}><TodoList /></ProtectedRoute>} />
+            <Route path="foc-claims" element={<ProtectedRoute allowedRoles={['Admin', 'Owner']}><FreeOfCostClaims /></ProtectedRoute>} />
+          <Route path="incident-logs" element={<ProtectedRoute allowedRoles={['Admin', 'Owner']}><IncidentLogs /></ProtectedRoute>} />
           <Route path="users" element={<UserManagement />} />
           <Route path="workers" element={<Workers />} />
           <Route path="attendance" element={<Attendance />} />
+          <Route path="spares" element={<SparesSearch />} />
+
+          <Route path="catalog" element={<CatalogList />} />
+          <Route path="catalog/models/:id" element={<ModelDetail />} />
+          <Route path="catalog/variants/:id" element={<VariantDetail />} />
+          <Route path="catalog/roles" element={<PartRoles />} />
+          <Route path="catalog/import" element={<CatalogImport />} />
+          <Route path="catalog/compare" element={<PerformanceCompare />} />
 
           <Route path="customers" element={<Customers />} />
           <Route path="enquiries" element={<Enquiries />} />

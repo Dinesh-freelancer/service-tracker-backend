@@ -89,6 +89,7 @@ function filterServiceRequest(job, role) {
         filtered.IsWarranty = job.IsWarranty;
         filtered.BillingType = job.BillingType;
         filtered.PaymentStatus = job.PaymentStatus;
+        filtered.FolderLink = job.FolderLink || null;
     } else {
         filtered.EstimatedAmount = STRING_HIDDEN;
         filtered.BilledAmount = STRING_HIDDEN;
@@ -163,12 +164,19 @@ function filterInventory(item, role) {
     const filtered = {
         PartId: item.PartId,
         PartName: item.PartName,
+        Make: item.Make || '',
+        Size: item.Size || '',
+        Attributes: item.Attributes || {},
         Unit: item.Unit,
+        HSNCode: item.HSNCode,
         QuantityInStock: item.QuantityInStock,
         LowStockThreshold: item.LowStockThreshold,
-        // Supplier visible to Admin? Maybe.
         Supplier: item.Supplier,
-        DefaultSellingPrice: item.DefaultSellingPrice
+        DefaultSellingPrice: item.DefaultSellingPrice,
+        Notes: item.Notes,
+        LastUpdated: item.LastUpdated,
+        Tags: item.Tags || [],
+        StockLocations: item.StockLocations || []
     };
 
     if (canSeeCost) {
@@ -191,13 +199,24 @@ function filterWorkLog(log, role) {
 function filterPartsUsed(part, role) {
     const canSeeCost = (role === AUTH_ROLE_OWNER);
     const canSeePrice = (role === AUTH_ROLE_OWNER || role === AUTH_ROLE_ADMIN);
+    const isStaff = role !== AUTH_ROLE_CUSTOMER;
 
     const filtered = {
         PartUsedId: part.PartUsedId,
         JobNumber: part.JobNumber,
+        PartId: part.PartId,
         PartName: part.PartName,
+        Make: part.Make || '',
+        Size: part.Size || '',
+        Unit: part.Unit || '',
         Qty: part.Qty
     };
+
+    if (isStaff) {
+        filtered.StockId = part.StockId || null;
+        filtered.PackType = part.PackType || null;
+        filtered.LocationPath = part.LocationPath || null;
+    }
 
     if (canSeePrice) {
         filtered.SellingPrice = part.SellingPrice;

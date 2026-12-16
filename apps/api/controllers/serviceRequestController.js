@@ -4,6 +4,15 @@ const partsUsedModel = require('../models/partsUsedModel');
 const documentModel = require('../models/documentModel');
 const { logAudit } = require('../utils/auditLogger');
 const { filterServiceRequest, filterServiceRequestList } = require('../utils/responseFilter');
+
+function isValidHttpUrl(value) {
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
 const { AUTH_ROLE_CUSTOMER } = require('../utils/constants');
 const { getPagination, getPaginationData } = require('../utils/paginationHelper');
 const { buildSearchFilters } = require('../utils/queryHelper');
@@ -17,6 +26,16 @@ const pool = require('../db');
  * @param {Object} res - The response object.
  * @param {Function} next - The next middleware function.
  */
+// Get next job number
+async function getNextJobNumber(req, res, next) {
+    try {
+        const nextJobNumber = await serviceRequestModel.generateJobNumber();
+        res.json({ nextJobNumber });
+    } catch (err) {
+        next(err);
+    }
+}
+
 async function listServiceRequests(req, res, next) {
     try {
         const role = req.user ? req.user.Role : null;
@@ -43,6 +62,8 @@ async function listServiceRequests(req, res, next) {
         }
 
         const filters = buildSearchFilters(req.query, searchableFields);
+        filters.sortBy = req.query.sortBy;
+        filters.sortOrder = req.query.sortOrder;
 
         let rows, totalCount;
 
@@ -123,6 +144,19 @@ async function createServiceRequest(req, res, next) {
         const { NewAsset, ...jobData } = req.body;
         let assetId = jobData.AssetId;
 
+        // Only Owner/Admin may set FolderLink
+        let folderLink = null;
+        if (jobData.FolderLink !== undefined && jobData.FolderLink !== null && String(jobData.FolderLink).trim() !== '') {
+            if (req.user && !['Owner', 'Admin'].includes(req.user.Role)) {
+                return res.status(403).json({ error: 'Access denied: Only Owner or Admin can set FolderLink.' });
+            }
+            const trimmedFolderLink = String(jobData.FolderLink).trim();
+            if (trimmedFolderLink.length > 512 || !isValidHttpUrl(trimmedFolderLink)) {
+                return res.status(400).json({ error: 'FolderLink must be a valid http(s) URL (max 512 characters).' });
+            }
+            folderLink = trimmedFolderLink;
+        }
+
         connection = await pool.getConnection();
         await connection.beginTransaction();
 
@@ -144,9 +178,31 @@ async function createServiceRequest(req, res, next) {
                 throw new Error('AssetId is required or valid NewAsset data must be provided.');
             }
 
+
+            let providedJobNumber = jobData.JobNumber;
+            let finalJobNumber;
+
+
+            if (providedJobNumber && providedJobNumber.trim() !== '') {
+                // Check if provided Job Number matches YYYYMMDDNNN format
+                const formatRegex = /^\d{8}\d{3}$/;
+                if (!formatRegex.test(providedJobNumber)) {
+                    throw new Error('Invalid Job Number format. Must be YYYYMMDDNNN.');
+                }
+
+                // Check if it already exists
+                const existing = await serviceRequestModel.getServiceRequestByJobNumber(providedJobNumber, connection);
+                if (existing) {
+                    throw new Error('Job Number already exists. Please choose another one.');
+                }
+                finalJobNumber = providedJobNumber;
+            } else {
+                finalJobNumber = await serviceRequestModel.generateJobNumber(connection);
+            }
+
             // Prepare Final Job Data
             const finalJobData = {
-                JobNumber: await serviceRequestModel.generateJobNumber(connection),
+                JobNumber: finalJobNumber,
                 AssetId: assetId,
                 CustomerId: jobData.CustomerId,
                 DateReceived: jobData.DateReceived,
@@ -154,7 +210,8 @@ async function createServiceRequest(req, res, next) {
                 ResolutionType: null,
                 Notes: jobData.Notes || '',
                 IsWarranty: jobData.IsWarranty ? 1 : 0,
-                BillingType: jobData.BillingType || 'Chargeable'
+                BillingType: jobData.BillingType || 'Chargeable',
+                FolderLink: folderLink
             };
 
             const serviceRequest = await serviceRequestModel.addServiceRequest(finalJobData, connection);
@@ -203,11 +260,23 @@ async function updateServiceRequest(req, res, next) {
         // IDOR and Security Check for Customer Role
 
         if (req.user && req.user.Role === 'Worker') {
-            const forbiddenKeys = ['BilledAmount', 'PaymentStatus', 'EstimatedAmount'];
+            const forbiddenKeys = ['BilledAmount', 'PaymentStatus', 'EstimatedAmount', 'FolderLink'];
             for (const key of forbiddenKeys) {
                 if (updates[key] !== undefined) {
                     return res.status(403).json({ error: `Access denied: Workers cannot update field: ${key}` });
                 }
+            }
+        }
+
+        if (updates.FolderLink !== undefined) {
+            if (updates.FolderLink === null || String(updates.FolderLink).trim() === '') {
+                updates.FolderLink = null;
+            } else {
+                const trimmedFolderLink = String(updates.FolderLink).trim();
+                if (trimmedFolderLink.length > 512 || !isValidHttpUrl(trimmedFolderLink)) {
+                    return res.status(400).json({ error: 'FolderLink must be a valid http(s) URL (max 512 characters).' });
+                }
+                updates.FolderLink = trimmedFolderLink;
             }
         }
 
@@ -340,6 +409,7 @@ async function updateServiceRequest(req, res, next) {
 }
 
 module.exports = {
+    getNextJobNumber,
     listServiceRequests,
     getServiceRequest,
     createServiceRequest,

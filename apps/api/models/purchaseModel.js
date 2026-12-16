@@ -28,7 +28,7 @@ async function getAllPurchases(filters, hideSensitive = true) {
         query += ' WHERE ' + whereClauses.join(' AND ');
     }
 
-    query += ' GROUP BY p.PurchaseId ORDER BY p.PurchaseDate DESC';
+    query += ' GROUP BY p.PurchaseId, s.SupplierName, u.Username ORDER BY p.PurchaseDate DESC';
 
     const [rows] = await pool.query(query, params);
 
@@ -51,7 +51,7 @@ async function getPurchaseById(purchaseId) {
 
     // Get items
     const [items] = await pool.query(
-        `SELECT pi.*, i.PartName, i.Unit
+        `SELECT pi.*, i.PartName, COALESCE(i.Make, '') AS Make, COALESCE(i.Size, '') AS Size, i.Unit
      FROM purchaseitems pi
      LEFT JOIN inventory i ON pi.PartId = i.PartId
      WHERE pi.PurchaseId = ?`,
@@ -81,7 +81,8 @@ async function createPurchase(purchaseData, items) {
         const inventoryModel = require('./inventoryModel');
 
         // Insert Items
-        for (const item of items) {
+        for (const rawItem of items) {
+            const { LocationId, PackType, UnitsPerPack, ...item } = rawItem;
             item.PurchaseId = purchaseId;
             const iFields = Object.keys(item);
             const iValues = Object.values(item);
@@ -92,8 +93,42 @@ async function createPurchase(purchaseData, items) {
                 iValues
             );
 
-            // Update Inventory Stock via new FIFO Batch system
-            await inventoryModel.createBatch(connection, item.PartId, item.UnitPrice, item.Qty, 'Purchase', purchaseId);
+            if (LocationId) {
+                await inventoryModel.createBatch(
+                    connection,
+                    item.PartId,
+                    item.UnitPrice,
+                    item.Qty,
+                    'Purchase',
+                    purchaseId,
+                    { skipMasterUpdate: true }
+                );
+                await inventoryModel.upsertStock(connection, {
+                    PartId: item.PartId,
+                    LocationId,
+                    PackType: PackType || 'Loose',
+                    UnitsPerPack: UnitsPerPack || 1,
+                    QuantityDelta: item.Qty,
+                    syncMaster: true,
+                    movementMeta: {
+                        MovementType: 'Purchase',
+                        ReferenceType: 'Purchase',
+                        ReferenceId: `PO-${purchaseId}`,
+                        CreatedBy: purchaseData.PurchasedBy || null
+                    }
+                });
+            } else {
+                // Fallback when no LocationId is provided
+                await inventoryModel.createBatch(connection, item.PartId, item.UnitPrice, item.Qty, 'Purchase', purchaseId);
+                await inventoryModel.recordMovement(connection, {
+                    PartId: item.PartId,
+                    QuantityDelta: item.Qty,
+                    MovementType: 'Purchase',
+                    ReferenceType: 'Purchase',
+                    ReferenceId: `PO-${purchaseId}`,
+                    CreatedBy: purchaseData.PurchasedBy || null
+                });
+            }
         }
 
         await connection.commit();

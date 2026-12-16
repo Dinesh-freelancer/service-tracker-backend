@@ -49,6 +49,14 @@ router.get('/',
     authorize(...WORKER_ALLOWED),
     inventoryController.listInventory);
 
+router.get('/tags',
+    authorize(...WORKER_ALLOWED),
+    inventoryController.searchTags);
+
+router.get('/attribute-keys',
+    authorize(...WORKER_ALLOWED),
+    inventoryController.getAttributeKeys);
+
 /**
  * @swagger
  * /inventory/{partId}:
@@ -73,6 +81,22 @@ router.get('/',
 router.get('/:partId',
     authorize(...WORKER_ALLOWED),
     inventoryController.getInventoryItem);
+
+router.get('/:partId/stock',
+    authorize(...WORKER_ALLOWED),
+    inventoryController.getPartStock);
+
+router.post('/:partId/stock',
+    authorize(...ADMIN_OWNER),
+    inventoryController.upsertPartStock);
+
+router.post('/:partId/stock/transfer',
+    authorize(...ADMIN_OWNER),
+    inventoryController.transferPartStock);
+
+router.get('/:partId/movements',
+    authorize(...WORKER_ALLOWED),
+    inventoryController.getPartMovements);
 
 /**
  * @swagger

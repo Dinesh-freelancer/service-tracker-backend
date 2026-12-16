@@ -11,6 +11,10 @@ if (result.error) {
 
 const mysql = require('mysql2/promise');
 
+const dbHost = process.env.DB_HOST || 'localhost';
+const isLocal = ['localhost', '127.0.0.1', '::1'].includes(dbHost);
+const useSsl = process.env.DB_SSL ? process.env.DB_SSL === 'true' : !isLocal;
+
 const pool = mysql.createPool({
     host: process.env.DB_HOST || 'localhost',
     user: process.env.DB_USER || 'root',
@@ -20,7 +24,10 @@ const pool = mysql.createPool({
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
-    dateStrings: true
+    dateStrings: true,
+    // TiDB Cloud requires TLS. Enabled automatically for non-local hosts;
+    // override with DB_SSL=true/false. TiDB uses a public CA, so Node's default trust store works.
+    ssl: useSsl ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined
 });
 
 module.exports = pool;

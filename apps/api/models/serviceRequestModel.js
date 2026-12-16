@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { updateServiceRequestWithHistory } = require('../utils/dbTriggers');
 
 // Get all service requests with filters and pagination
 async function getAllServiceRequests(filters = {}, limit = 10, offset = 0) {
@@ -28,7 +29,14 @@ async function getAllServiceRequests(filters = {}, limit = 10, offset = 0) {
         params = [...(filters.params || [])];
     }
 
-    query += ` ORDER BY sr.DateReceived DESC LIMIT ? OFFSET ?`;
+    const orderDirection = filters.sortOrder === 'asc' ? 'ASC' : 'DESC';
+    if (filters.sortBy === 'JobNumber') {
+        query += ` ORDER BY sr.JobNumber ${orderDirection}`;
+    } else {
+        query += ` ORDER BY sr.DateReceived ${orderDirection}`;
+    }
+
+    query += ` LIMIT ? OFFSET ?`;
     params.push(parseInt(limit), parseInt(offset));
     const [rows] = await pool.query(query, params);
     const countParams = filters.params || [];
@@ -70,12 +78,17 @@ async function addServiceRequest(jobData, connection = null) {
 }
 
 async function updateServiceRequest(jobNumber, updateData) {
-    const fields = Object.keys(updateData).map(field => `${field} = ?`);
-    const values = Object.values(updateData);
-    values.push(jobNumber);
-
-    const query = `UPDATE servicerequest SET ${fields.join(', ')} WHERE JobNumber = ?`;
-    await pool.query(query, values);
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        await updateServiceRequestWithHistory(conn, jobNumber, updateData);
+        await conn.commit();
+    } catch (err) {
+        await conn.rollback();
+        throw err;
+    } finally {
+        conn.release();
+    }
 
     return getServiceRequestByJobNumber(jobNumber);
 }

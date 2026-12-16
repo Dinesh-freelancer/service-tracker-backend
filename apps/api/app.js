@@ -58,7 +58,8 @@ app.options("*", cors());
         }
     }
 }));*/
-app.use(express.json());
+app.use(express.json({ limit: '100mb' }));
+app.use(express.urlencoded({ limit: '100mb', extended: true }));
 
 // Apply rate limiting to all requests
 app.use(generalLimiter);
@@ -91,6 +92,9 @@ app.use('/api/payments', paymentsRoutes);
 const workersRoutes = require('./routes/workers');
 app.use('/api/workers', workersRoutes);
 
+const salaryPaymentsRoutes = require('./routes/salaryPayments');
+app.use('/api/salary-payments', salaryPaymentsRoutes);
+
 const attendanceRoutes = require('./routes/attendance');
 app.use('/api/attendance', attendanceRoutes);
 
@@ -102,6 +106,9 @@ app.use('/api/partsused', partsUsedRoutes);
 
 const inventoryRoutes = require('./routes/inventory');
 app.use('/api/inventory', inventoryRoutes);
+
+const locationRoutes = require('./routes/locations');
+app.use('/api/locations', locationRoutes);
 
 const auditRoutes = require('./routes/audit');
 app.use('/api/audit', auditRoutes);
@@ -134,6 +141,9 @@ app.use('/api/suppliers', supplierRoutes);
 const purchaseRoutes = require('./routes/purchases');
 app.use('/api/purchases', purchaseRoutes);
 
+const catalogRoutes = require('./routes/catalog');
+app.use('/api/catalog', catalogRoutes);
+
 const windingRoutes = require('./routes/windingDetails');
 app.use('/api/winding-details', windingRoutes);
 
@@ -161,6 +171,20 @@ app.use('/api/sales-items', salesItemRoutes);
 
 const warrantyClaimRoutes = require('./routes/warrantyClaims');
 app.use('/api/warranty-claims', warrantyClaimRoutes);
+
+const todoRoutes = require('./routes/todoRoutes');
+const focRoutes = require('./routes/focRoutes');
+const serviceRoutes = require('./routes/serviceRoutes');
+const quoteRoutes = require('./routes/quoteRoutes');
+const incidentLogRoutes = require('./routes/incidentLogRoutes');
+const annexureRoutes = require('./routes/annexureRoutes');
+
+app.use('/api/todos', todoRoutes);
+app.use('/api/foc-claims', focRoutes);
+app.use('/api/services', serviceRoutes);
+app.use('/api/quotes', quoteRoutes);
+app.use('/api/incident-logs', incidentLogRoutes);
+app.use('/api/annexures', annexureRoutes);
 
 // Error handler
 const errorHandler = require('./middleware/errorHandler');

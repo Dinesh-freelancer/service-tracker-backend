@@ -4,18 +4,20 @@ const pool = require('../db');
 // Using AssetId to match standard database casing conventions in this project
 const ALLOWED_COLUMNS = [
     'AssetId', 'hp', 'kw', 'phase', 'connection_type', 'slots',
+    'core_length', 'core_dia',
     'swg_run', 'swg_start', 'swg_3phase',
     'wire_id_run', 'wire_od_run',
     'wire_id_start', 'wire_od_start',
     'wire_id_3phase', 'wire_od_3phase',
     'turns_run', 'turns_start', 'turns_3phase',
     'slot_turns_run', 'slot_turns_start', 'slot_turns_3phase',
+    'wires_run', 'wires_start', 'wires_3phase',
     'weight', 'weight_run', 'weight_start',
     'notes'
 ];
 
 // JSON fields that need stringification before DB insert
-const JSON_COLUMNS = ['slot_turns_run', 'slot_turns_start', 'slot_turns_3phase'];
+const JSON_COLUMNS = ['slot_turns_run', 'slot_turns_start', 'slot_turns_3phase', 'wires_run', 'wires_start', 'wires_3phase'];
 
 // Get winding details for a specific asset
 async function getWindingDetailsByAssetId(assetId) {
@@ -23,7 +25,15 @@ async function getWindingDetailsByAssetId(assetId) {
         `SELECT * FROM windingdetails WHERE AssetId = ?`,
          [assetId]
     );
-    return rows.length > 0 ? rows[0] : null;
+    if (rows.length === 0) return null;
+
+    const details = rows[0];
+    JSON_COLUMNS.forEach(field => {
+        if (typeof details[field] === 'string') {
+            try { details[field] = JSON.parse(details[field]); } catch (e) {}
+        }
+    });
+    return details;
 }
 
 // Upsert winding details (Insert or Update if exists)

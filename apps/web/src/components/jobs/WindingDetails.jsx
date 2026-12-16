@@ -1,123 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Loader2, Database, Plus, Trash2, AlertCircle } from 'lucide-react';
+import { Save, Loader2, Database, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-
-const SlotTurnsBuilder = ({ title, data, onChange }) => {
-    // Initial state setup. Only initialize once if data is present.
-    const [rows, setRows] = useState(() => {
-        if (data && Object.keys(data).length > 0) {
-            return Object.entries(data).map(([pitch, turns]) => ({ pitch, turns }));
-        }
-        return [{ pitch: '', turns: '' }];
-    });
-
-    // Track initialization to prevent overwriting user input during parent re-renders
-    const [initialized, setInitialized] = useState(false);
-
-    useEffect(() => {
-        // Sync internal state ONLY on first meaningful data load to prevent overwriting active typing
-        if (!initialized && data && Object.keys(data).length > 0) {
-             setRows(Object.entries(data).map(([pitch, turns]) => ({ pitch, turns })));
-             setInitialized(true);
-        }
-    }, [data, initialized]);
-
-    const handleRowChange = (index, field, value) => {
-        // MUST map to create a new object reference so React detects the deep change
-        const newRows = rows.map((row, i) => {
-            if (i === index) {
-                return { ...row, [field]: value };
-            }
-            return row;
-        });
-        setRows(newRows);
-        updateParent(newRows);
-    };
-
-    const addRow = () => {
-        setRows([...rows, { pitch: '', turns: '' }]);
-    };
-
-    const removeRow = (index) => {
-        const newRows = rows.filter((_, i) => i !== index);
-        const finalRows = newRows.length ? newRows : [{ pitch: '', turns: '' }];
-        setRows(finalRows);
-        updateParent(finalRows);
-    };
-
-    const updateParent = (currentRows) => {
-        const jsonObj = {};
-        currentRows.forEach(row => {
-            // Safely handle values, ensure they are strings before trimming
-            const safePitch = String(row.pitch || '').trim();
-            const safeTurns = String(row.turns || '').trim();
-
-            // Only add fully formed pairs to the final JSON to avoid {"": "50"} or {"1-8": ""}
-            if (safePitch !== '' && safeTurns !== '') {
-                jsonObj[safePitch] = safeTurns;
-            }
-        });
-        onChange(jsonObj);
-    };
-
-    return (
-        <div className="space-y-2 mt-4">
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">{title}</label>
-            <div className="space-y-2">
-                {rows.map((row, index) => (
-                    <div key={index} className="flex items-center gap-2">
-                        <input
-                            type="text"
-                            placeholder="Pitch (e.g. 1-8)"
-                            value={row.pitch}
-                            onChange={(e) => handleRowChange(index, 'pitch', e.target.value)}
-                            className="w-1/2 p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                        />
-                        <input
-                            type="number"
-                            placeholder="Turns"
-                            value={row.turns}
-                            onChange={(e) => handleRowChange(index, 'turns', e.target.value)}
-                            className="w-1/2 p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => removeRow(index)}
-                            className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
-                        >
-                            <Trash2 size={16} />
-                        </button>
-                    </div>
-                ))}
-            </div>
-            <button
-                type="button"
-                onClick={addRow}
-                className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1"
-            >
-                <Plus size={14} /> Add Row
-            </button>
-        </div>
-    );
-};
+import {
+    WiresBuilder,
+    SlotTurnsBuilder,
+    emptyWire,
+    emptySlotTurn,
+    normalizeWires,
+    cleanWires,
+    syncLegacyFromWires,
+    normalizeSlotTurns,
+    cleanSlotTurns
+} from './WindingBuilders';
 
 const WindingDetails = ({ assetId, phase, defaultHp }) => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
 
-    // Default structure based on DDL
     const [formData, setFormData] = useState({
         hp: defaultHp || '',
         kw: '',
         phase: phase || '3-PHASE',
         connection_type: 'NONE',
         slots: '',
-        swg_run: '', swg_start: '', swg_3phase: '',
-        wire_id_run: '', wire_od_run: '',
-        wire_id_start: '', wire_od_start: '',
-        wire_id_3phase: '', wire_od_3phase: '',
-        turns_run: '', turns_start: '', turns_3phase: '',
-        slot_turns_run: {}, slot_turns_start: {}, slot_turns_3phase: {},
+        core_length: '',
+        core_dia: '',
+        wires_run: [emptyWire()],
+        wires_start: [emptyWire()],
+        wires_3phase: [emptyWire()],
+        slot_turns_run: [emptySlotTurn()],
+        slot_turns_start: [emptySlotTurn()],
+        slot_turns_3phase: [emptySlotTurn()],
         weight: '', weight_run: '', weight_start: '',
         notes: ''
     });
@@ -125,11 +38,36 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
     const apiUrl = import.meta.env.VITE_API_URL || '';
     const token = localStorage.getItem('token');
 
+    const hydrate = (data, prev) => ({
+        ...prev,
+        ...data,
+        hp: data.hp ?? '',
+        kw: data.kw ?? '',
+        slots: data.slots ?? '',
+        core_length: data.core_length ?? '',
+        core_dia: data.core_dia ?? '',
+        weight: data.weight ?? '',
+        weight_run: data.weight_run ?? '',
+        weight_start: data.weight_start ?? '',
+        wires_run: normalizeWires(data.wires_run, {
+            swg: data.swg_run, turns: data.turns_run, wire_id: data.wire_id_run, wire_od: data.wire_od_run
+        }),
+        wires_start: normalizeWires(data.wires_start, {
+            swg: data.swg_start, turns: data.turns_start, wire_id: data.wire_id_start, wire_od: data.wire_od_start
+        }),
+        wires_3phase: normalizeWires(data.wires_3phase, {
+            swg: data.swg_3phase, turns: data.turns_3phase, wire_id: data.wire_id_3phase, wire_od: data.wire_od_3phase
+        }),
+        slot_turns_run: normalizeSlotTurns(data.slot_turns_run),
+        slot_turns_start: normalizeSlotTurns(data.slot_turns_start),
+        slot_turns_3phase: normalizeSlotTurns(data.slot_turns_3phase),
+    });
+
     useEffect(() => {
         const fetchDetails = async () => {
             if (!assetId) {
                 setLoading(false);
-                return; // Early return, but loading is set to false
+                return;
             }
             try {
                 const res = await fetch(`${apiUrl}/winding-details/asset/${assetId}`, {
@@ -138,21 +76,7 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
                 if (res.ok) {
                     const data = await res.json();
                     if (data && Object.keys(data).length > 0) {
-                        setFormData(prev => ({
-                            ...prev,
-                            ...data,
-                            // Fallback to empty string for nulls so React inputs don't complain about uncontrolled components
-                            hp: data.hp ?? '',
-                            kw: data.kw ?? '',
-                            slots: data.slots ?? '',
-                            weight: data.weight ?? '',
-                            weight_run: data.weight_run ?? '',
-                            weight_start: data.weight_start ?? '',
-                            // Ensure JSON fields are objects even if null from DB
-                            slot_turns_run: data.slot_turns_run || {},
-                            slot_turns_start: data.slot_turns_start || {},
-                            slot_turns_3phase: data.slot_turns_3phase || {},
-                        }));
+                        setFormData(prev => hydrate(data, prev));
                     }
                 }
             } catch (err) {
@@ -164,7 +88,6 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
         fetchDetails();
     }, [assetId, token, apiUrl]);
 
-    // Keep internal phase state synced with prop if prop changes
     useEffect(() => {
         if (phase) {
             setFormData(prev => ({ ...prev, phase }));
@@ -176,28 +99,41 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleJsonChange = (name, jsonObj) => {
-        setFormData(prev => ({ ...prev, [name]: jsonObj }));
+    const handleFieldChange = (name, val) => {
+        setFormData(prev => ({ ...prev, [name]: val }));
     };
 
     const handleSave = async (e) => {
         e.preventDefault();
         setSaving(true);
         try {
-            // Clean up payload based on phase to avoid saving irrelevant data
-            const payload = { ...formData };
-            if (payload.phase === '1-PHASE') {
-                payload.swg_3phase = null; payload.wire_id_3phase = null; payload.wire_od_3phase = null;
-                payload.turns_3phase = null; payload.slot_turns_3phase = null;
-                payload.weight = null;
-            } else {
-                payload.swg_run = null; payload.swg_start = null;
-                payload.wire_id_run = null; payload.wire_od_run = null;
-                payload.wire_id_start = null; payload.wire_od_start = null;
-                payload.turns_run = null; payload.turns_start = null;
-                payload.slot_turns_run = null; payload.slot_turns_start = null;
-                payload.weight_run = null; payload.weight_start = null;
-            }
+            const is1Phase = formData.phase === '1-PHASE';
+            const cleanedRun = is1Phase ? cleanWires(formData.wires_run) : null;
+            const cleanedStart = is1Phase ? cleanWires(formData.wires_start) : null;
+            const cleaned3ph = is1Phase ? null : cleanWires(formData.wires_3phase);
+
+            const payload = {
+                hp: formData.hp,
+                kw: formData.kw,
+                phase: formData.phase,
+                connection_type: formData.connection_type,
+                slots: formData.slots,
+                core_length: formData.core_length,
+                core_dia: formData.core_dia,
+                notes: formData.notes,
+                wires_run: cleanedRun,
+                wires_start: cleanedStart,
+                wires_3phase: cleaned3ph,
+                ...syncLegacyFromWires(cleanedRun, 'run'),
+                ...syncLegacyFromWires(cleanedStart, 'start'),
+                ...syncLegacyFromWires(cleaned3ph, '3phase'),
+                slot_turns_run: is1Phase ? cleanSlotTurns(formData.slot_turns_run) : null,
+                slot_turns_start: is1Phase ? cleanSlotTurns(formData.slot_turns_start) : null,
+                slot_turns_3phase: is1Phase ? null : cleanSlotTurns(formData.slot_turns_3phase),
+                weight: is1Phase ? null : formData.weight,
+                weight_run: is1Phase ? formData.weight_run : null,
+                weight_start: is1Phase ? formData.weight_start : null,
+            };
 
             const res = await fetch(`${apiUrl}/winding-details/asset/${assetId}`, {
                 method: 'POST',
@@ -214,22 +150,8 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
             }
 
             const updatedData = await res.json();
-
-            // Re-sync with returned data so UI reflects what is actually saved
             if (updatedData && Object.keys(updatedData).length > 0) {
-                setFormData(prev => ({
-                    ...prev,
-                    ...updatedData,
-                    hp: updatedData.hp ?? '',
-                    kw: updatedData.kw ?? '',
-                    slots: updatedData.slots ?? '',
-                    weight: updatedData.weight ?? '',
-                    weight_run: updatedData.weight_run ?? '',
-                    weight_start: updatedData.weight_start ?? '',
-                    slot_turns_run: updatedData.slot_turns_run || {},
-                    slot_turns_start: updatedData.slot_turns_start || {},
-                    slot_turns_3phase: updatedData.slot_turns_3phase || {},
-                }));
+                setFormData(prev => hydrate(updatedData, prev));
             }
 
             toast.success('Winding details saved successfully');
@@ -266,9 +188,8 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-6">
-
                 {/* General Specs */}
-                <div className="bg-slate-50 dark:bg-slate-700/30 p-4 rounded-xl grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className="bg-slate-50 dark:bg-slate-700/30 p-4 rounded-xl grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                     <div>
                         <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">HP</label>
                         <input type="number" step="0.01" name="hp" value={formData.hp} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
@@ -294,6 +215,14 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
                         </datalist>
                     </div>
                     <div>
+                        <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Core Length (mm)</label>
+                        <input type="number" step="0.01" name="core_length" value={formData.core_length} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
+                    </div>
+                    <div>
+                        <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Core Dia (mm)</label>
+                        <input type="number" step="0.01" name="core_dia" value={formData.core_dia} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white" />
+                    </div>
+                    <div>
                         <label className="block text-sm font-medium mb-1 text-slate-700 dark:text-slate-300">Connection Type</label>
                         <select name="connection_type" value={formData.connection_type} onChange={handleChange} className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white">
                             <option value="NONE">None</option>
@@ -305,98 +234,59 @@ const WindingDetails = ({ assetId, phase, defaultHp }) => {
 
                 {/* Phase Specific Fields */}
                 {is1Phase ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         {/* Run Winding */}
                         <div className="bg-blue-50/50 dark:bg-blue-900/10 p-4 rounded-xl border border-blue-100 dark:border-blue-800/30 space-y-4">
                             <h4 className="font-semibold text-blue-800 dark:text-blue-300 border-b border-blue-200 dark:border-blue-800/50 pb-2">Main / Run Winding</h4>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">SWG</label>
-                                    <input type="number" name="swg_run" value={formData.swg_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Total Turns</label>
-                                    <input type="number" name="turns_run" value={formData.turns_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Wire ID (mm)</label>
-                                    <input type="number" step="0.001" name="wire_id_run" value={formData.wire_id_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Wire OD (mm)</label>
-                                    <input type="number" step="0.001" name="wire_od_run" value={formData.wire_od_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div className="col-span-2">
-                                    <label className="block text-xs text-slate-500 mb-1">Weight Run (Kgs)</label>
-                                    <input type="number" step="0.001" name="weight_run" value={formData.weight_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
+                            <WiresBuilder
+                                title="Wires (SWG & Turns)"
+                                rows={formData.wires_run}
+                                onChange={(val) => handleFieldChange('wires_run', val)}
+                            />
+                            <div>
+                                <label className="block text-xs text-slate-500 mb-1">Weight Run (Kgs)</label>
+                                <input type="number" step="0.001" name="weight_run" value={formData.weight_run} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
                             </div>
-                            <SlotTurnsBuilder title="Slot Pitch & Turns" data={formData.slot_turns_run} onChange={(val) => handleJsonChange('slot_turns_run', val)} />
+                            <SlotTurnsBuilder title="Slot Pitch & Turns" rows={formData.slot_turns_run} onChange={(val) => handleFieldChange('slot_turns_run', val)} />
                         </div>
 
                         {/* Start Winding */}
                         <div className="bg-orange-50/50 dark:bg-orange-900/10 p-4 rounded-xl border border-orange-100 dark:border-orange-800/30 space-y-4">
                             <h4 className="font-semibold text-orange-800 dark:text-orange-300 border-b border-orange-200 dark:border-orange-800/50 pb-2">Auxiliary / Start Winding</h4>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">SWG</label>
-                                    <input type="number" name="swg_start" value={formData.swg_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Total Turns</label>
-                                    <input type="number" name="turns_start" value={formData.turns_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Wire ID (mm)</label>
-                                    <input type="number" step="0.001" name="wire_id_start" value={formData.wire_id_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 mb-1">Wire OD (mm)</label>
-                                    <input type="number" step="0.001" name="wire_od_start" value={formData.wire_od_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
-                                <div className="col-span-2">
-                                    <label className="block text-xs text-slate-500 mb-1">Weight Start (Kgs)</label>
-                                    <input type="number" step="0.001" name="weight_start" value={formData.weight_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                                </div>
+                            <WiresBuilder
+                                title="Wires (SWG & Turns)"
+                                rows={formData.wires_start}
+                                onChange={(val) => handleFieldChange('wires_start', val)}
+                            />
+                            <div>
+                                <label className="block text-xs text-slate-500 mb-1">Weight Start (Kgs)</label>
+                                <input type="number" step="0.001" name="weight_start" value={formData.weight_start} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
                             </div>
-                            <SlotTurnsBuilder title="Slot Pitch & Turns" data={formData.slot_turns_start} onChange={(val) => handleJsonChange('slot_turns_start', val)} />
+                            <SlotTurnsBuilder title="Slot Pitch & Turns" rows={formData.slot_turns_start} onChange={(val) => handleFieldChange('slot_turns_start', val)} />
                         </div>
                     </div>
                 ) : (
-                    <div className="bg-purple-50/50 dark:bg-purple-900/10 p-4 rounded-xl border border-purple-100 dark:border-purple-800/30 max-w-2xl space-y-4">
+                    <div className="bg-purple-50/50 dark:bg-purple-900/10 p-4 rounded-xl border border-purple-100 dark:border-purple-800/30 max-w-3xl space-y-4">
                         <h4 className="font-semibold text-purple-800 dark:text-purple-300 border-b border-purple-200 dark:border-purple-800/50 pb-2">3-Phase Winding Details</h4>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">SWG</label>
-                                <input type="number" name="swg_3phase" value={formData.swg_3phase} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Total Turns</label>
-                                <input type="number" name="turns_3phase" value={formData.turns_3phase} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Wire ID (mm)</label>
-                                <input type="number" step="0.001" name="wire_id_3phase" value={formData.wire_id_3phase} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Wire OD (mm)</label>
-                                <input type="number" step="0.001" name="wire_od_3phase" value={formData.wire_od_3phase} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                            </div>
-                            <div>
-                                <label className="block text-xs text-slate-500 mb-1">Weight (Kgs)</label>
-                                <input type="number" step="0.001" name="weight" value={formData.weight} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
-                            </div>
+                        <WiresBuilder
+                            title="Wires (SWG & Turns)"
+                            rows={formData.wires_3phase}
+                            onChange={(val) => handleFieldChange('wires_3phase', val)}
+                        />
+                        <div className="max-w-xs">
+                            <label className="block text-xs text-slate-500 mb-1">Weight (Kgs)</label>
+                            <input type="number" step="0.001" name="weight" value={formData.weight} onChange={handleChange} className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700" />
                         </div>
-                        <div className="md:w-1/2">
-                            <SlotTurnsBuilder title="Slot Pitch & Turns" data={formData.slot_turns_3phase} onChange={(val) => handleJsonChange('slot_turns_3phase', val)} />
+                        <div className="md:w-2/3">
+                            <SlotTurnsBuilder title="Slot Pitch & Turns" rows={formData.slot_turns_3phase} onChange={(val) => handleFieldChange('slot_turns_3phase', val)} />
                         </div>
                     </div>
                 )}
 
                 {/* Notes */}
                 <div className="bg-slate-50 dark:bg-slate-700/30 p-4 rounded-xl">
-                     <label className="block text-sm font-medium mb-2 text-slate-700 dark:text-slate-300">Additional Notes</label>
-                     <textarea
+                    <label className="block text-sm font-medium mb-2 text-slate-700 dark:text-slate-300">Additional Notes</label>
+                    <textarea
                         name="notes"
                         value={formData.notes}
                         onChange={handleChange}
