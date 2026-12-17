@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Trash2, Pencil, Loader2, Activity } from 'lucide-react';
+import { Plus, Trash2, Pencil, Loader2, Activity, ArrowLeftRight } from 'lucide-react';
 import {
     ResponsiveContainer,
     LineChart,
@@ -130,6 +130,27 @@ const PerformanceView = ({ perf }) => {
     );
 };
 
+const splitNums = (text) => String(text || '')
+    .trim()
+    .split(/[\s,;|\t]+/)
+    .filter(Boolean);
+
+const parsePairsText = (text) => {
+    const out = [];
+    const badLines = [];
+    String(text || '').split(/\r?\n/).forEach((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        const parts = trimmed.split(/[\s,;\t:]+/).filter(Boolean);
+        if (parts.length < 2 || Number.isNaN(Number(parts[0])) || Number.isNaN(Number(parts[1]))) {
+            badLines.push(idx + 1);
+            return;
+        }
+        out.push({ discharge: parts[0], head: parts[1] });
+    });
+    return { points: out, badLines };
+};
+
 const PerformanceForm = ({ initial, onSave, onCancel, saving }) => {
     const [f, setF] = useState({
         RatedCurrent: initial?.RatedCurrent ?? '',
@@ -145,11 +166,76 @@ const PerformanceForm = ({ initial, onSave, onCancel, saving }) => {
         }
         return [emptyPoint(), emptyPoint()];
     });
+    const [entryMode, setEntryMode] = useState('table'); // 'table' | 'rows' | 'pairs'
+    const [bulkDischarges, setBulkDischarges] = useState('');
+    const [bulkHeads, setBulkHeads] = useState('');
+    const [bulkPairs, setBulkPairs] = useState('');
+    const [bulkError, setBulkError] = useState('');
 
     const set = (k, v) => setF(p => ({ ...p, [k]: v }));
     const updatePt = (idx, field, val) => setPoints(prev => prev.map((p, i) => (i === idx ? { ...p, [field]: val } : p)));
     const addPt = () => setPoints(prev => [...prev, emptyPoint()]);
     const removePt = (idx) => setPoints(prev => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : [emptyPoint()]));
+
+    const validPoints = (pts) => pts.filter(p => String(p.discharge).trim() !== '' && String(p.head).trim() !== '');
+
+    const switchMode = (nextMode) => {
+        setBulkError('');
+        const current = validPoints(points);
+        if (nextMode === 'rows') {
+            setBulkDischarges(current.map(p => p.discharge).join(', '));
+            setBulkHeads(current.map(p => p.head).join(', '));
+        } else if (nextMode === 'pairs') {
+            setBulkPairs(current.map(p => `${p.discharge}, ${p.head}`).join('\n'));
+        }
+        setEntryMode(nextMode);
+    };
+
+    const syncFromRows = (dText, hText) => {
+        const ds = splitNums(dText);
+        const hs = splitNums(hText);
+        if (ds.length === 0 && hs.length === 0) {
+            setBulkError('');
+            setPoints([emptyPoint(), emptyPoint()]);
+            return;
+        }
+        const hasNonNum = [...ds, ...hs].some(v => Number.isNaN(Number(v)));
+        if (hasNonNum) {
+            setBulkError('All values must be numbers (separated by spaces, commas, or tabs).');
+            return;
+        }
+        if (ds.length !== hs.length) {
+            setBulkError(`Count mismatch: ${ds.length} discharge value(s) vs ${hs.length} head value(s).`);
+        } else {
+            setBulkError('');
+        }
+        const len = Math.min(ds.length, hs.length);
+        if (len > 0) {
+            setPoints(Array.from({ length: len }, (_, i) => ({ discharge: ds[i], head: hs[i] })));
+        }
+    };
+
+    const syncFromPairs = (text) => {
+        const { points: parsed, badLines } = parsePairsText(text);
+        if (badLines.length) {
+            setBulkError(`Could not parse line(s): ${badLines.join(', ')}. Use "discharge, head" per line.`);
+        } else {
+            setBulkError('');
+        }
+        setPoints(parsed.length ? parsed : [emptyPoint(), emptyPoint()]);
+    };
+
+    const swapPairsColumns = () => {
+        const swapped = String(bulkPairs || '')
+            .split(/\r?\n/)
+            .map(line => {
+                const parts = line.trim().split(/[\s,;\t:]+/).filter(Boolean);
+                return parts.length >= 2 ? `${parts[1]}, ${parts[0]}` : line;
+            })
+            .join('\n');
+        setBulkPairs(swapped);
+        syncFromPairs(swapped);
+    };
 
     const previewPts = points
         .filter(p => p.discharge.trim() !== '' && p.head.trim() !== '')
@@ -158,6 +244,10 @@ const PerformanceForm = ({ initial, onSave, onCancel, saving }) => {
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        if (bulkError) {
+            toast.error(bulkError);
+            return;
+        }
         onSave({ ...f, CurvePoints: points });
     };
 
@@ -193,57 +283,152 @@ const PerformanceForm = ({ initial, onSave, onCancel, saving }) => {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 <div className="space-y-2">
-                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Discharge vs Head Points</label>
-                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-                        <table className="w-full text-xs">
-                            <thead className="bg-slate-50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-300">
-                                <tr>
-                                    <th className="text-left px-2 py-1.5">Discharge (LPM)</th>
-                                    <th className="text-left px-2 py-1.5">Head (m)</th>
-                                    <th className="w-8"></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {points.map((pt, idx) => (
-                                    <tr key={idx} className="border-t border-slate-100 dark:border-slate-700">
-                                        <td className="p-1.5">
-                                            <input
-                                                type="number"
-                                                step="any"
-                                                placeholder="e.g. 0"
-                                                value={pt.discharge}
-                                                onChange={e => updatePt(idx, 'discharge', e.target.value)}
-                                                className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                                            />
-                                        </td>
-                                        <td className="p-1.5">
-                                            <input
-                                                type="number"
-                                                step="any"
-                                                placeholder="e.g. 39"
-                                                value={pt.head}
-                                                onChange={e => updatePt(idx, 'head', e.target.value)}
-                                                className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
-                                            />
-                                        </td>
-                                        <td className="p-1 text-center">
-                                            <button type="button" onClick={() => removePt(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
-                                                <Trash2 size={14} />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Discharge vs Head Points</label>
+                        <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs">
+                            {[
+                                ['table', 'Table'],
+                                ['rows', 'Bulk (2 Rows)'],
+                                ['pairs', 'Bulk (Excel / Pairs)']
+                            ].map(([key, lbl]) => (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => switchMode(key)}
+                                    className={`px-2.5 py-1 transition-colors ${
+                                        entryMode === key
+                                            ? 'bg-blue-600 text-white font-medium'
+                                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
+                                    }`}
+                                >
+                                    {lbl}
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                    <button type="button" onClick={addPt} className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1">
-                        <Plus size={14} /> Add Point
-                    </button>
+
+                    {entryMode === 'table' && (
+                        <>
+                            <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
+                                <table className="w-full text-xs">
+                                    <thead className="bg-slate-50 dark:bg-slate-700/60 text-slate-500 dark:text-slate-300 sticky top-0">
+                                        <tr>
+                                            <th className="text-left px-2 py-1.5">Discharge (LPM)</th>
+                                            <th className="text-left px-2 py-1.5">Head (m)</th>
+                                            <th className="w-8"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {points.map((pt, idx) => (
+                                            <tr key={idx} className="border-t border-slate-100 dark:border-slate-700">
+                                                <td className="p-1.5">
+                                                    <input
+                                                        type="number"
+                                                        step="any"
+                                                        placeholder="e.g. 0"
+                                                        value={pt.discharge}
+                                                        onChange={e => updatePt(idx, 'discharge', e.target.value)}
+                                                        className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
+                                                    />
+                                                </td>
+                                                <td className="p-1.5">
+                                                    <input
+                                                        type="number"
+                                                        step="any"
+                                                        placeholder="e.g. 39"
+                                                        value={pt.head}
+                                                        onChange={e => updatePt(idx, 'head', e.target.value)}
+                                                        onKeyDown={e => {
+                                                            if (e.key === 'Enter' && idx === points.length - 1) {
+                                                                e.preventDefault();
+                                                                addPt();
+                                                            }
+                                                        }}
+                                                        className="w-full p-1.5 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm text-slate-900 dark:text-white"
+                                                    />
+                                                </td>
+                                                <td className="p-1 text-center">
+                                                    <button type="button" onClick={() => removePt(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <button type="button" onClick={addPt} className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1">
+                                <Plus size={14} /> Add Point
+                            </button>
+                        </>
+                    )}
+
+                    {entryMode === 'rows' && (
+                        <div className="space-y-3 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
+                            <p className="text-xs text-slate-500">Paste or type values separated by spaces, commas, or tabs (great for copying rows from a brochure or Excel).</p>
+                            <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                    <label className="font-medium text-slate-700 dark:text-slate-300">Discharges (LPM)</label>
+                                    <span className="text-slate-400">{splitNums(bulkDischarges).length} values</span>
+                                </div>
+                                <textarea
+                                    rows={2}
+                                    placeholder="e.g. 0, 8, 15, 22, 30"
+                                    value={bulkDischarges}
+                                    onChange={e => { setBulkDischarges(e.target.value); syncFromRows(e.target.value, bulkHeads); }}
+                                    className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm font-mono text-slate-900 dark:text-white"
+                                />
+                            </div>
+                            <div>
+                                <div className="flex justify-between text-xs mb-1">
+                                    <label className="font-medium text-slate-700 dark:text-slate-300">Heads (m)</label>
+                                    <span className="text-slate-400">{splitNums(bulkHeads).length} values</span>
+                                </div>
+                                <textarea
+                                    rows={2}
+                                    placeholder="e.g. 39, 38, 33, 27, 19"
+                                    value={bulkHeads}
+                                    onChange={e => { setBulkHeads(e.target.value); syncFromRows(bulkDischarges, e.target.value); }}
+                                    className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm font-mono text-slate-900 dark:text-white"
+                                />
+                            </div>
+                            {bulkError && <p className="text-xs text-red-500">{bulkError}</p>}
+                            {!bulkError && previewPts.length > 0 && (
+                                <p className="text-xs text-emerald-600">{previewPts.length} point(s) ready.</p>
+                            )}
+                        </div>
+                    )}
+
+                    {entryMode === 'pairs' && (
+                        <div className="space-y-2 p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs text-slate-500">One pair per line: <code>Discharge, Head</code> (accepts commas, tabs from Excel, spaces, or <code>:</code>).</p>
+                                <button
+                                    type="button"
+                                    onClick={swapPairsColumns}
+                                    className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-600 text-xs hover:bg-white dark:hover:bg-slate-700"
+                                >
+                                    <ArrowLeftRight size={12} /> Swap
+                                </button>
+                            </div>
+                            <textarea
+                                rows={6}
+                                placeholder={"0, 39\n8, 38\n15, 33\n22, 27"}
+                                value={bulkPairs}
+                                onChange={e => { setBulkPairs(e.target.value); syncFromPairs(e.target.value); }}
+                                className="w-full p-2 rounded border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-sm font-mono text-slate-900 dark:text-white"
+                            />
+                            {bulkError && <p className="text-xs text-red-500">{bulkError}</p>}
+                            {!bulkError && previewPts.length > 0 && (
+                                <p className="text-xs text-emerald-600">{previewPts.length} point(s) ready.</p>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="space-y-2">
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Live Curve Preview</label>
-                    <PerformanceCurveChart points={previewPts} height={220} />
+                    <PerformanceCurveChart points={previewPts} height={240} />
                 </div>
             </div>
 
