@@ -19,6 +19,7 @@ async function getAllServiceRequests(filters = {}, limit = 10, offset = 0) {
         SELECT COUNT(*) as count
         FROM servicerequest sr
         LEFT JOIN customerdetails c ON sr.CustomerId = c.CustomerId
+        LEFT JOIN organizations o ON c.OrganizationId = o.OrganizationId
         LEFT JOIN assets a ON sr.AssetId = a.AssetId
     `;
 

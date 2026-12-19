@@ -47,7 +47,7 @@ async function listServiceRequests(req, res, next) {
             'sr.JobNumber',
             'a.InternalTag', 'a.Brand', 'a.PumpModel',
             'a.MotorModel', 'a.SerialNumber',
-            'sr.Status', 'c.CustomerName'
+            'sr.Status', 'c.CustomerName', 'c.PrimaryContact', 'o.OrganizationName'
         ];
 
         // Intercept customerId to handle Organization-wide viewing

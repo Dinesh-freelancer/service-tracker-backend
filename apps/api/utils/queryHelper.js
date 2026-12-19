@@ -8,19 +8,15 @@ function buildSearchFilters(query, searchableFields = []) {
     let sqlParts = [];
     let params = [];
 
-    // General Text Search
+    // General Text Search (case-insensitive across both MySQL and TiDB utf8mb4_bin, supports multi-word queries)
     if (query.search && searchableFields.length > 0) {
-        const searchTerm = `%${query.search}%`;
-
-        // Handle fields that might be ambiguous by adding alias prefixes if not present
-        // However, standard fields in searchableFields usually come from controller which knows the alias.
-        // E.g., 'a.InternalTag' or 'sr.JobNumber'.
-        // If the field name doesn't have a dot, we assume it's unique or the default table.
-        // But to be safe with JOINS, controllers should pass 'a.InternalTag'.
-
-        const searchConditions = searchableFields.map(field => `${field} LIKE ?`).join(' OR ');
-        sqlParts.push(`(${searchConditions})`);
-        searchableFields.forEach(() => params.push(searchTerm));
+        const words = String(query.search).trim().split(/\s+/).filter(Boolean);
+        for (const word of words) {
+            const searchTerm = `%${word.toLowerCase()}%`;
+            const searchConditions = searchableFields.map(field => `LOWER(${field}) LIKE ?`).join(' OR ');
+            sqlParts.push(`(${searchConditions})`);
+            searchableFields.forEach(() => params.push(searchTerm));
+        }
     }
 
     // Exact Match Filters (e.g. status=Open)
